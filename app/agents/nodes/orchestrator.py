@@ -35,10 +35,10 @@ class OrchestratorDecision(BaseModel):
         default=None, description="Página final inferida ou especificada para filtrar a busca (ex: se o feedback pedir páginas específicas)."
     )
     clarification_question: str | None = Field(
-        default=None, description="Pergunta esclarecedora se next_step for 'ask_user'. IMPORTANTE: Deve ser escrita em português (pt-BR)."
+        default=None, description="Pergunta esclarecedora se next_step for 'ask_user'. IMPORTANTE: Deve ser escrita no mesmo idioma da pergunta do usuário (pt-BR se português, espanhol se espanhol, inglês se inglês, etc.)."
     )
     direct_answer: str | None = Field(
-        default=None, description="Resposta direta completa se next_step for 'direct_response'. IMPORTANTE: Deve ser escrita em português (pt-BR)."
+        default=None, description="Resposta direta completa se next_step for 'direct_response'. IMPORTANTE: Deve ser escrita no mesmo idioma da pergunta do usuário (pt-BR se português, espanhol se espanhol, inglês se inglês, etc.)."
     )
 
 async def orchestrator_node(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
@@ -101,7 +101,7 @@ async def orchestrator_node(state: GraphState, config: RunnableConfig) -> dict[s
         "ou perguntas sobre a identidade do assistente ('quem é você?'). NUNCA use direct_response para perguntas "
         "sobre amor, vida, morte, ego, Deus, meditação ou qualquer outro conceito — estes são temas do acervo gnóstico e devem OBRIGATORIAMENTE ir para 'researcher'.\n"
         "2. 'ask_user': Deve ser usada APENAS quando a pergunta inicial for extremamente vaga e sem contexto (ex: 'como fazer?', 'fale sobre o livro'). "
-        "Nesses casos, ofereça opções claras na 'clarification_question' (pt-BR).\n"
+        "Nesses casos, ofereça opções claras na 'clarification_question' no mesmo idioma da pergunta do usuário.\n"
         "3. 'researcher': ROTA PADRÃO E PRINCIPAL. Deve ser usada para QUALQUER pergunta sobre conceitos, estudos, espiritualidade, amor, psicologia ou ensinamentos contidos nas obras."
         "DIRETRIZES PARA SUB-QUERIES (LIMPAS E NATURAIS):\n"
         "- As `sub_queries` (até 3) devem ser termos de busca claros, diretos e naturais sobre o tema que o usuário quer saber AGORA.\n"
@@ -110,7 +110,7 @@ async def orchestrator_node(state: GraphState, config: RunnableConfig) -> dict[s
         "- NUNCA inclua nomes de livros, autores ou capítulos nas sub-queries.\n"
         "- FILTROS INFERIDOS: Só preencha 'inferred_books' se o usuário citar nominalmente um livro na pergunta atual (ex: 'segundo o livro As Três Montanhas'). NUNCA infira livros com base em mensagens passadas do assistente.\n"
         "- PÁGINAS: Se o feedback do Critique sugerir páginas específicas, preencha 'inferred_page_start' e 'inferred_page_end'. Caso contrário, deixe-os como null.\n"
-        "- IDIOMA E GRAFIA: Se a pergunta for em português, gere 'direct_answer' ou 'clarification_question' em português do Brasil (pt-BR)."
+        "- IDIOMA E GRAFIA: Gere 'direct_answer' ou 'clarification_question' OBRIGATORIAMENTE no mesmo idioma da pergunta do usuário (se português → português do Brasil [pt-BR]; se espanhol → espanhol; se inglês → inglês; etc.)."
     )
 
     prompt = (
