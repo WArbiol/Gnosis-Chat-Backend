@@ -48,14 +48,12 @@ async def writer_node(state: GraphState, config: RunnableConfig) -> dict[str, An
         b_name = cit.get("book_name") if isinstance(cit, dict) else getattr(cit, "book_name", "Desconhecido")
         b_author = cit.get("author") if isinstance(cit, dict) else getattr(cit, "author", "Desconhecido")
         b_page = cit.get("page") if isinstance(cit, dict) else getattr(cit, "page", 1)
-        b_chamber = cit.get("chamber") if isinstance(cit, dict) else getattr(cit, "chamber", 1)
         b_chapter = cit.get("chapter") if isinstance(cit, dict) else getattr(cit, "chapter", "N/A")
         context_str += (
             f"[Fonte #{idx + 1}]\n"
             f"Livro: {b_name}\n"
             f"Autor: {b_author}\n"
             f"Página: {b_page}\n"
-            f"Câmara: {b_chamber}\n"
             f"Capítulo: {b_chapter or 'N/A'}\n"
             f"Texto: {text}\n\n"
         )

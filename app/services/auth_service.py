@@ -15,7 +15,6 @@ async def get_user_profile(user_id: str) -> UserProfile:
             id=user_id,
             email=f"{user_id}@gnosis.chat",
             plan=PlanEnum.BASIC,
-            chamber_level=1,
             question_count=0
         )
 

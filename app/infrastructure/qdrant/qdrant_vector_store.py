@@ -83,6 +83,7 @@ class QdrantVectorStore(VectorStoreGateway):
         try:
             response = self.client.scroll(
                 collection_name=self.books_collection,
+                scroll_filter=Filter(must=[FieldCondition(key="chamber", match=MatchAny(any=[1]))]),
                 limit=1000,
                 with_payload=["book_name", "author"],
                 with_vectors=False
@@ -181,13 +182,12 @@ class QdrantVectorStore(VectorStoreGateway):
         page_start: int | None = None,
         page_end: int | None = None
     ) -> Filter | None:
-        must_conditions = []
+        # Fail-closed: esta variante do app restringe toda busca vetorial exclusivamente ao acervo público (chamber = 1)
+        must_conditions = [FieldCondition(key="chamber", match=MatchAny(any=[1]))]
         if books:
             must_conditions.append(FieldCondition(key="book_name", match=MatchAny(any=books)))
         if authors:
             must_conditions.append(FieldCondition(key="author", match=MatchAny(any=authors)))
-        if chamber_levels:
-            must_conditions.append(FieldCondition(key="chamber", match=MatchAny(any=chamber_levels)))
         if chapters:
             must_conditions.append(FieldCondition(key="chapter", match=MatchAny(any=chapters)))
         if page_start is not None or page_end is not None:
@@ -200,7 +200,7 @@ class QdrantVectorStore(VectorStoreGateway):
                     )
                 )
             )
-        return Filter(must=must_conditions) if must_conditions else None
+        return Filter(must=must_conditions)
 
     async def search_books(
         self,

@@ -51,9 +51,6 @@ class GraphState(TypedDict, total=False):
     recap: str                          # Resumo conciso de 2-3 frases
     suggested_followups: list[str]       # 2 a 3 perguntas de continuação sugeridas ao usuário
 
-    # --- Chamber Access warning ---
-    chamber_warning: str                # Alerta de conteúdo restrito da Segunda Câmara
-
     # --- Direct Response ---
     direct_answer: str                  # Resposta rápida (para saudações ou fora de escopo)
 

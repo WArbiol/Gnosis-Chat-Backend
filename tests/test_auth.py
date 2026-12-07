@@ -6,9 +6,9 @@ from app.core.security import get_current_user
 from app.schemas.user import UserProfile, PlanEnum
 
 @pytest.mark.asyncio
-async def test_verify_second_chamber_unauthenticated(client: AsyncClient):
-    response = await client.post("/api/v1/auth/second-chamber/verify", json={"passcode": "Paz Inverencial"})
-    assert response.status_code == 401
+async def test_second_chamber_endpoint_removed(client: AsyncClient):
+    response = await client.post("/api/v1/auth/second-chamber/verify", json={"passcode": "anything"})
+    assert response.status_code == 404
 
 @pytest.mark.asyncio
 async def test_invalid_jwt_token_returns_401(client: AsyncClient):
@@ -64,70 +64,71 @@ async def test_valid_jwt_token_decodes_correctly(client: AsyncClient):
         settings.app_env = original_env
 
 @pytest.mark.asyncio
-async def test_verify_second_chamber_incorrect(client: AsyncClient, mock_user):
-    # Override authentication dependency
+async def test_update_me_ignores_chamber_level(client: AsyncClient, mock_user):
+    from unittest.mock import MagicMock
+
     app.dependency_overrides[get_current_user] = lambda: mock_user
+    try:
+        mock_supabase = MagicMock()
+        mock_supabase.table.return_value.update.return_value.eq.return_value.execute.return_value = MagicMock()
 
-    # Mock the LLM to return invalid
-    mock_llm = AsyncMock()
-    mock_llm.generate_json.return_value = AsyncMock()
-    mock_llm.generate_json.return_value.valid = False
-    mock_llm.generate_json.return_value.reason = "Não corresponde à saudação."
+        with patch("app.core.dependencies.get_supabase_client", return_value=mock_supabase), \
+             patch("app.services.auth_service.get_user_profile", return_value=mock_user):
+            response = await client.patch(
+                "/api/v1/auth/me",
+                json={"display_name": "Walter", "chamber_level": 2}
+            )
 
-    with patch("app.agents.nodes.utils.get_llm", return_value=mock_llm):
-        response = await client.post(
-            "/api/v1/auth/second-chamber/verify", 
-            json={"passcode": "errado"}
-        )
-        
-    assert response.status_code == 200
-    data = response.json()
-    assert data["valid"] is False
-    assert "Passe incorreto. Tente novamente." in data["reason"]
+        assert response.status_code == 200
+        assert "chamber_level" not in response.json()
+        update_payload = mock_supabase.table.return_value.update.call_args[0][0]
+        assert "chamber_level" not in update_payload
+        assert update_payload == {"display_name": "Walter"}
+    finally:
+        app.dependency_overrides.clear()
 
-    # Clean up overrides
-    app.dependency_overrides.clear()
 
 @pytest.mark.asyncio
-async def test_verify_second_chamber_correct(client: AsyncClient, mock_user):
-    # Override authentication dependency
-    app.dependency_overrides[get_current_user] = lambda: mock_user
-
-    # Mock LLM to return valid
-    mock_llm = AsyncMock()
-    mock_llm.generate_json.return_value = AsyncMock()
-    mock_llm.generate_json.return_value.valid = True
-    mock_llm.generate_json.return_value.reason = "Correto."
-
-    # Mock Supabase update and get_user_profile
+async def test_pdfs_endpoints_lock_to_public_catalog_only(client: AsyncClient, mock_user):
     from unittest.mock import MagicMock
-    mock_supabase = MagicMock()
-    mock_supabase.table.return_value.update.return_value.eq.return_value.execute.return_value = MagicMock()
-    
-    updated_profile = UserProfile(
-        id=mock_user.id,
-        email=mock_user.email,
-        plan=mock_user.plan,
-        chamber_level=2,
-        question_count=0
-    )
 
-    with patch("app.agents.nodes.utils.get_llm", return_value=mock_llm), \
-         patch("app.core.dependencies.get_supabase_client", return_value=mock_supabase), \
-         patch("app.services.auth_service.get_user_profile", return_value=updated_profile):
-         
-        response = await client.post(
-            "/api/v1/auth/second-chamber/verify", 
-            json={"passcode": "Paz Inverencial, Jachin Boaz"}
-        )
+    app.dependency_overrides[get_current_user] = lambda: mock_user
+    try:
+        mock_supabase = MagicMock()
+        catalog_chain = mock_supabase.table.return_value.select.return_value.eq.return_value
+        catalog_chain.execute.return_value = MagicMock(data=[{"book_name": "O Matrimônio Perfeito", "author": "Samael Aun Weor"}])
 
-    assert response.status_code == 200
-    data = response.json()
-    assert data["valid"] is True
-    assert data["user"]["chamber_level"] == 2
+        with patch("app.api.v1.pdfs.get_supabase_client", return_value=mock_supabase):
+            res_cat = await client.get("/api/v1/pdfs/catalog")
 
-    # Clean up overrides
-    app.dependency_overrides.clear()
+        assert res_cat.status_code == 200
+        assert res_cat.json() == [{"book_name": "O Matrimônio Perfeito", "author": "Samael Aun Weor"}]
+        mock_supabase.table.return_value.select.return_value.eq.assert_called_with("chamber", 1)
+
+        # Verify /pdfs/url also enforces .eq("chamber", 1)
+        mock_supabase_url = MagicMock()
+        url_chain = mock_supabase_url.table.return_value.select.return_value.eq.return_value.eq.return_value
+        url_chain.execute.return_value = MagicMock(data=[])
+
+        with patch("app.api.v1.pdfs.get_supabase_client", return_value=mock_supabase_url):
+            res_url = await client.get("/api/v1/pdfs/url", params={"book_name": "Restricted Book"})
+
+        assert res_url.status_code == 404
+        mock_supabase_url.table.return_value.select.return_value.eq.return_value.eq.assert_called_with("chamber", 1)
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_qdrant_filter_always_locks_to_chamber_one():
+    from app.infrastructure.qdrant.qdrant_vector_store import QdrantVectorStore
+
+    store = QdrantVectorStore.__new__(QdrantVectorStore)
+    for levels in (None, [2], [1, 2]):
+        flt = store._build_qdrant_filter(chamber_levels=levels)
+        assert flt is not None
+        chamber_conds = [c for c in flt.must if c.key == "chamber"]
+        assert len(chamber_conds) == 1
+        assert chamber_conds[0].match.any == [1]
 
 
 @pytest.mark.asyncio

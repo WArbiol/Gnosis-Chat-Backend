@@ -7,7 +7,7 @@ class DatabaseGateway(ABC):
 
     @abstractmethod
     async def get_user_profile(self, user_id: str, email: str | None = None) -> UserProfile:
-        """Recupera o perfil atualizado do usuário, incluindo plano e câmara."""
+        """Recupera o perfil atualizado do usuário, incluindo plano e cota."""
         pass
 
     @abstractmethod
@@ -51,9 +51,4 @@ class DatabaseGateway(ABC):
         citations: list[CitationDraft]
     ) -> None:
         """Salva as citações vinculadas a uma mensagem no banco de dados."""
-        pass
-
-    @abstractmethod
-    async def get_second_chamber_catalog(self) -> list[dict]:
-        """Retorna todos os livros e autores cadastrados na Segunda Câmara."""
         pass

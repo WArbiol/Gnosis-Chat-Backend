@@ -40,13 +40,13 @@ async def process_single_query(
     # 2. Embedding Generation
     vector = await llm.generate_embeddings(transformed)
 
-    # 3. Vector Database Retrieval (busca até 30 chunks)
+    # 3. Vector Database Retrieval (busca até 30 chunks, sempre restrito ao acervo público / chamber = 1)
     raw_chunks = await vector_store.search_books(
         query_vector=vector,
         limit=30,
         books=metadata_filters.get("books"),
         authors=metadata_filters.get("authors"),
-        chamber_levels=metadata_filters.get("chamber_levels"),
+        chamber_levels=[1],
         chapters=metadata_filters.get("chapters"),
         page_start=metadata_filters.get("page_start"),
         page_end=metadata_filters.get("page_end")

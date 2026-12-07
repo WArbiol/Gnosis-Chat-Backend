@@ -25,9 +25,6 @@ class OrchestratorDecision(BaseModel):
     inferred_chapters: list[str] | None = Field(
         default=None, description="Capítulos de livros inferidos a partir da query."
     )
-    inferred_chamber_levels: list[int] | None = Field(
-        default=None, description="Níveis de câmara (1 para Primeira Câmara/Público, 2 para Segunda Câmara) inferidos a partir da query do usuário se ele pedir explicitamente para buscar em uma câmara específica."
-    )
     inferred_page_start: int | None = Field(
         default=None, description="Página inicial inferida ou especificada para filtrar a busca (ex: se o feedback pedir páginas específicas)."
     )
@@ -136,27 +133,14 @@ async def orchestrator_node(state: GraphState, config: RunnableConfig) -> dict[s
     books = list(set((ui_filters.get("books") or []) + (decision.inferred_books or [])))
     authors = list(set((ui_filters.get("authors") or []) + (decision.inferred_authors or [])))
     chapters = list(set((ui_filters.get("chapters") or []) + (decision.inferred_chapters or [])))
-    # Combinar níveis de câmara da UI com os inferidos pelo orquestrador
-    chamber_levels = list(set((ui_filters.get("chamber_levels") or []) + (decision.inferred_chamber_levels or [])))
-
-    user_profile = state.get("user")
-    if isinstance(user_profile, dict):
-        max_chamber = user_profile.get("chamber_level", 1)
-    else:
-        max_chamber = user_profile.chamber_level if user_profile else 1
-    # Se o filtro pedir nível acima do do usuário, reduzimos para o permitido
-    if chamber_levels:
-        chamber_levels = [c for c in chamber_levels if c <= max_chamber]
-    else:
-        chamber_levels = [c for c in range(1, max_chamber + 1)]
 
     page_start = ui_filters.get("page_start") or decision.inferred_page_start
     page_end = ui_filters.get("page_end") or decision.inferred_page_end
 
-    metadata_filters = {}
+    # Esta variante do app expõe exclusivamente o acervo público (chamber = 1)
+    metadata_filters: dict[str, Any] = {"chamber_levels": [1]}
     if books: metadata_filters["books"] = books
     if authors: metadata_filters["authors"] = authors
-    if chamber_levels: metadata_filters["chamber_levels"] = chamber_levels
     if chapters: metadata_filters["chapters"] = chapters
     if page_start is not None: metadata_filters["page_start"] = page_start
     if page_end is not None: metadata_filters["page_end"] = page_end
@@ -170,64 +154,12 @@ async def orchestrator_node(state: GraphState, config: RunnableConfig) -> dict[s
     # Preservar a decomposição dinâmica em sub-queries (até 3) para cobrir perguntas complexas
     sub_queries = decision.sub_queries if decision.sub_queries else [query]
 
-    # 5.5. Detectar se o usuário pediu por conteúdo da Segunda Câmara que lhe é restrito
-    chamber_warning = None
-    if max_chamber < 2 and database:
-        try:
-            second_chamber_catalog = await database.get_second_chamber_catalog()
-            
-            import unicodedata
-            def normalize(t: str) -> str:
-                nfkd = unicodedata.normalize('NFKD', t)
-                return "".join([c for c in nfkd if not unicodedata.combining(c)]).lower().strip()
-            
-            norm_query = normalize(query)
-            restricted_books = []
-            restricted_authors = []
-            
-            for item in second_chamber_catalog:
-                b_name = item.get("book_name", "")
-                b_author = item.get("author", "")
-                
-                norm_book = normalize(b_name)
-                norm_author = normalize(b_author)
-                
-                inferred_b_match = decision.inferred_books and any(normalize(ib) in norm_book or norm_book in normalize(ib) for ib in decision.inferred_books)
-                inferred_a_match = decision.inferred_authors and any(normalize(ia) in norm_author or norm_author in normalize(ia) for ia in decision.inferred_authors)
-                
-                query_b_match = len(norm_book) > 5 and norm_book in norm_query
-                query_a_match = len(norm_author) > 5 and norm_author in norm_query
-                
-                if (inferred_b_match or query_b_match) and b_name not in restricted_books:
-                    restricted_books.append(b_name)
-                if (inferred_a_match or query_a_match) and b_author not in restricted_authors:
-                    restricted_authors.append(b_author)
-            
-            if restricted_books or restricted_authors:
-                warnings = []
-                if restricted_books:
-                    warnings.append(f"obras da Segunda Câmara (ex: *{', '.join(restricted_books)}*)")
-                if restricted_authors:
-                    warnings.append(f"autores restritos à Segunda Câmara (ex: *{', '.join(restricted_authors)}*)")
-                
-                joined_warnings = " e ".join(warnings)
-                chamber_warning = (
-                    f"⚠️ **Nota de Acesso à Câmara**: Identificamos que a sua pergunta faz referência a {joined_warnings}. "
-                    "Como a sua conta atual possui acesso apenas à **Primeira Câmara (Público)**, buscamos as informações e "
-                    "correspondências disponíveis nas obras públicas da Primeira Câmara. Caso queira acessar o conteúdo restrito da Segunda Câmara, "
-                    "verifique com a administração a liberação correspondente."
-                )
-        except Exception as e:
-            print(f"Erro ao verificar catálogo de restrições da Segunda Câmara: {e}")
-
     # Retornar alterações no estado
     updates: dict[str, Any] = {
         "next_step": next_step,
         "metadata_filters": metadata_filters,
         "session_counters": counters
     }
-    if chamber_warning:
-        updates["chamber_warning"] = chamber_warning
 
     if next_step == "researcher":
         updates["sub_queries"] = sub_queries

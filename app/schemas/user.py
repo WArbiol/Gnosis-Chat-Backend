@@ -30,7 +30,6 @@ class UserProfile(BaseModel):
     email: str
     avatar_url: str | None = None
     plan: PlanEnum = PlanEnum.FREE
-    chamber_level: int = 1
     question_count: int = 0
     last_reset_at: datetime | None = None
     stripe_customer_id: str | None = None

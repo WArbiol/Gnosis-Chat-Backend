@@ -16,12 +16,13 @@ def get_pdf_signed_url(
     """
     supabase = get_supabase_client()
     
-    # 1. Consultar a tabela pdf_catalog
+    # 1. Consultar a tabela pdf_catalog (somente acervo público / chamber = 1)
     try:
         response = (
             supabase.table("pdf_catalog")
             .select("file_path, file_size_bytes, page_count")
             .eq("book_name", book_name)
+            .eq("chamber", 1)
             .execute()
         )
     except Exception as e:
@@ -75,14 +76,16 @@ def get_pdf_catalog(
     current_user: UserProfile = Depends(get_current_user)
 ):
     """
-    Lista todas as obras e autores no pdf_catalog (respeitando o nível da câmara do usuário).
+    Lista todas as obras e autores disponíveis no catálogo público (acervo único).
     """
     supabase = get_supabase_client()
     try:
-        query = supabase.table("pdf_catalog").select("book_name, author, chamber")
-        if current_user.chamber_level < 2:
-            query = query.eq("chamber", 1)
-        response = query.execute()
+        response = (
+            supabase.table("pdf_catalog")
+            .select("book_name, author")
+            .eq("chamber", 1)
+            .execute()
+        )
         return response.data or []
     except Exception as e:
         raise HTTPException(
