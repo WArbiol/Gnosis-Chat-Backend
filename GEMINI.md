@@ -30,18 +30,22 @@ graph TD
 
 ## 🤖 The Agentic LangGraph Pipeline
 
-The core logic runs inside a LangGraph state machine. It coordinates several specialized nodes:
+The active graph (`app/agents/graph.py`) coordinates 5 main nodes (full ecosystem SSOT in `../docs/PROJECT_CONTEXT.md`):
 
-*   **`orchestrator`**: Decides whether the query needs deep document search, a direct response, or human-in-the-loop (HIL) clarification.
-*   **`researcher`**: Fetches relevant chunks from the Qdrant local vector database and applies reranking.
-*   **`critique`**: Evaluates whether the retrieved chunks are sufficient to answer the query. Has loop-protection guardrails.
-*   **`writer`**: Formulates the final response using markdown and strict inline citations (`[Book, p. X]`).
-*   **`judge`**: Audits the written response against the retrieved source chunks to prevent hallucinations.
-*   **`recap`**: Generates a brief summary of the conversation state.
+*   **`orchestrator`** (`lite_models`: `gemini-3.5-flash-lite` → `3.1-flash-lite` → `2.5-flash`): Decides whether the query needs RAG (`researcher`), `direct_response`, or Human-in-the-Loop (`ask_user`), and extracts metadata filters / sub-queries.
+*   **`researcher`**: Fetches relevant chunks from Qdrant (`gemini-embedding-2-preview`) and applies Vertex AI Ranking API with Round-Robin aggregation.
+*   **`critique`** (`lite_models`): Evaluates retrieved evidence sufficiency. If insufficient, routes **directly back to `researcher`** (bypassing `orchestrator`, max 2 retries); otherwise routes to `writer`.
+*   **`writer`** (`premium_models`: `gemini-3.8-flash` → `3.5-flash` → `2.5-flash`): Streams the final response with strict inline citations (`[Book, p. X]`), embedded summary (`---RECAP---`), and follow-up suggestions (`---SUGESTOES---`) directly to `END`.
+*   **`direct_response` / `ask_user`** (`lite_models`): Handle greetings/meta-questions or pause via PostgreSQL checkpointer for user clarification.
 
 ---
 
 ## 🔴 CRITICAL RULES FOR AI AGENTS (Read Before Coding)
+
+### 0. 🔒 Zero-Leak Secret & API Key Protection (P0 — Non-Negotiable)
+*   **Rule**: NEVER hardcode, stage, commit, push, log, or echo real API keys, tokens, or credentials (AI providers like Gemini/Vertex/OpenAI/Anthropic/LangSmith, Supabase, Qdrant, Stripe, OAuth, private keys).
+*   **Rule**: Always verify `.gitignore` BEFORE creating/modifying env or credential files. Never run `git commit --no-verify` or `git push --no-verify`.
+*   **Full Policy**: See workspace rule `../.agents/rules/secret-protection.md`.
 
 ### 1. 🚫 NO UVLOOP (Asyncio Only)
 *   **Context**: The `google-genai` SDK uses internal gRPC/threading models that deadlock and hang indefinitely under `uvloop` on Linux.
