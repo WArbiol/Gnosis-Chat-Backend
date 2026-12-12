@@ -43,7 +43,8 @@ class MockLLM(LLMGateway):
         prompt: str,
         system_instruction: str | None = None,
         temperature: float = 0.2,
-        use_premium_model: bool = False
+        use_premium_model: bool = False,
+        on_stream_reset=None,
     ):
         text = await self.generate_text(prompt, system_instruction, temperature, use_premium_model)
         for chunk in text.split(" "):

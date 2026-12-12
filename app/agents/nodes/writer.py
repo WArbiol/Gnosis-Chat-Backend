@@ -106,13 +106,19 @@ async def writer_node(state: GraphState, config: RunnableConfig) -> dict[str, An
 
     from langchain_core.callbacks.manager import adispatch_custom_event
     
-    # Chamada com o modelo Premium (Gemini 3.0 Flash) em stream
-    chunks_text = []
+    # Chamada com o modelo Premium em stream com suporte a reset em fallback mid-stream
+    chunks_text: list[str] = []
+
+    async def _handle_stream_reset() -> None:
+        chunks_text.clear()
+        await adispatch_custom_event("writer_reset", {})
+
     async for token in llm.generate_text_stream(
         prompt=prompt,
         system_instruction=system_instruction,
         temperature=0.3,
-        use_premium_model=True
+        use_premium_model=True,
+        on_stream_reset=_handle_stream_reset,
     ):
         chunks_text.append(token)
         await adispatch_custom_event("writer_token", {"text": token})
