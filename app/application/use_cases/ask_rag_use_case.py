@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from typing import AsyncGenerator, Any
+from app.core.i18n import SupportedLocale, resolve_locale, t
 from app.domain.exceptions import QuotaExceededException
 from app.schemas.user import UserProfile, PlanEnum, PlanLimits
 from app.schemas.chat import UIFilters
@@ -33,21 +34,30 @@ class AskRagUseCase:
         user_id: str,
         ui_filters: UIFilters,
         user_profile: UserProfile,
-        conversation_id: str | None = None
+        conversation_id: str | None = None,
+        locale: SupportedLocale | None = None,
     ) -> AsyncGenerator[dict[str, Any], None]:
         """Executa o RAG agêntico em streaming, emitindo eventos parciais e persistindo dados."""
-        
+        effective_locale = locale or resolve_locale(
+            preferred_locale=user_profile.preferred_locale if user_profile else None
+        )
+
         # Validação de cotas baseada no question_count incrementado (perguntas bem sucedidas)
         limit = PlanLimits.get_question_limit(user_profile.plan)
         if user_profile.question_count >= limit:
             if user_profile.plan == PlanEnum.FREE:
                 raise QuotaExceededException(
-                    "Você atingiu o limite de 3 perguntas do plano Gratuito. Faça o upgrade para continuar explorando o conhecimento gnóstico livremente.",
+                    t("quota_exceeded_free", effective_locale, limit=limit),
                     code="LIMIT_EXCEEDED"
                 )
             else:
                 raise QuotaExceededException(
-                    f"Você atingiu o limite de {limit} mensagens mensais do plano {user_profile.plan.value.upper()}.",
+                    t(
+                        "quota_exceeded_paid",
+                        effective_locale,
+                        limit=limit,
+                        plan=user_profile.plan.value.upper(),
+                    ),
                     code="LIMIT_EXCEEDED"
                 )
 
@@ -73,9 +83,12 @@ class AskRagUseCase:
         if recent_messages and recent_messages[-1].get("role") == "user" and recent_messages[-1].get("content") == query:
             recent_messages = recent_messages[:-1]
 
+        user_state = user_profile.model_dump() if user_profile else {}
+        user_state["preferred_locale"] = effective_locale
+
         initial_state = {
             "query": query,
-            "user": user_profile.model_dump() if user_profile else {},
+            "user": user_state,
             "ui_filters": ui_filters.model_dump() if ui_filters else {},
             "conversation_history": recent_messages,
             "session_counters": {
@@ -86,6 +99,7 @@ class AskRagUseCase:
             },
             # Limpar chaves da rodada anterior para evitar reuso indevido do checkpoint
             "next_step": None,
+            "response_language": None,
             "sub_queries": [],
             "orchestrator_checklist": {},
             "research_results": [],
@@ -195,8 +209,13 @@ class AskRagUseCase:
                 await queue.put({"type": "final_payload", "data": final_payload})
                 
             except Exception as e:
-                logger.error(f"Erro na execução do RAG agêntico em background: {e}", exc_info=True)
-                await queue.put({"type": "error", "error": str(e)})
+                if "23503" in str(e) and "messages_conversation_id_fkey" in str(e):
+                    logger.info(
+                        f"Conversa {conversation_id} foi removida antes do salvamento final; ignorando persistência."
+                    )
+                else:
+                    logger.error(f"Erro na execução do RAG agêntico em background: {e}", exc_info=True)
+                    await queue.put({"type": "error", "error": str(e)})
             finally:
                 await queue.put({"type": "done"})
 
@@ -222,7 +241,7 @@ class AskRagUseCase:
                     if last_emitted_node == "writer" and tokens_emitted == 0:
                         yield {
                             "event": "status",
-                            "agent": "writer",
+                            "agent": "writer_slow",
                             "message": "Consultando obras e redigindo com rigor..."
                         }
                     else:
@@ -236,12 +255,19 @@ class AskRagUseCase:
                     break
                 elif msg["type"] == "error":
                     raw_err = str(msg["error"])
-                    if any(k in raw_err.lower() for k in ["timeout", "overloaded", "unavailable", "503", "429", "spikes"]):
-                        user_msg = "Os servidores de inteligência artificial estão com alta demanda temporária. Por favor, tente enviar sua pergunta novamente em alguns instantes."
+                    is_overloaded = any(
+                        k in raw_err.lower()
+                        for k in ["timeout", "overloaded", "unavailable", "503", "429", "spikes"]
+                    )
+                    if is_overloaded:
+                        user_msg = t("ai_overloaded", effective_locale)
+                        err_code = "AI_OVERLOADED"
                     else:
-                        user_msg = f"Não foi possível concluir a resposta: {raw_err}"
+                        user_msg = t("rag_error", effective_locale, error=raw_err)
+                        err_code = "INTERNAL_ERROR"
                     yield {
                         "event": "error",
+                        "code": err_code,
                         "message": user_msg
                     }
                     break
@@ -276,5 +302,6 @@ class AskRagUseCase:
             logger.error(f"Erro no streaming loop: {e}", exc_info=True)
             yield {
                 "event": "error",
-                "message": f"Erro interno no envio: {str(e)}"
+                "code": "INTERNAL_ERROR",
+                "message": t("internal_error", effective_locale)
             }

@@ -1,6 +1,9 @@
+from datetime import datetime
 from enum import Enum
 
 from pydantic import BaseModel
+
+from app.core.i18n import SupportedLocale
 
 
 class PlanEnum(str, Enum):
@@ -23,8 +26,6 @@ class PlanLimits:
         return cls.QUESTIONS[plan]
 
 
-from datetime import datetime
-
 class UserProfile(BaseModel):
     id: str
     email: str
@@ -36,3 +37,4 @@ class UserProfile(BaseModel):
     subscription_status: str = "free"
     subscription_provider: str | None = None
     current_period_end: datetime | None = None
+    preferred_locale: SupportedLocale | None = None

@@ -1,4 +1,5 @@
 from app.core.dependencies import get_supabase_client
+from app.core.i18n import SupportedLocale, t
 from app.infrastructure.supabase.supabase_database import SupabaseDatabase
 from app.schemas.user import UserProfile, PlanEnum
 
@@ -19,7 +20,7 @@ async def get_user_profile(user_id: str) -> UserProfile:
         )
 
 
-async def delete_user_account(user_id: str) -> dict:
+async def delete_user_account(user_id: str, locale: SupportedLocale = "pt") -> dict:
     """Delete all user data (conversations, messages, profile, Stripe subscription, and auth user)."""
     client = get_supabase_client()
     
@@ -67,4 +68,4 @@ async def delete_user_account(user_id: str) -> dict:
     except Exception as auth_err:
         print(f"AUTH_DELETE: Error deleting Supabase Auth user: {auth_err}")
 
-    return {"status": "success", "message": "Conta e dados excluídos com sucesso."}
+    return {"status": "success", "message": t("account_deleted", locale)}

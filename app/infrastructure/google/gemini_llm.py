@@ -43,10 +43,10 @@ class GeminiLLM(LLMGateway):
 
     def __init__(self) -> None:
         self.client = genai.Client(api_key=settings.google_api_key)
-        # Cascata direta e estável:
-        # Primário (3.8) -> Fallback Estável (3.5) -> Fallback de Alta Disponibilidade (2.5)
-        self.premium_models = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-flash"]
-        self.lite_models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash"]
+        # Cascata direta, rápida e estável:
+        # Primário (3.5 Flash-Lite) -> Fallback Rápido (3.1 Flash-Lite) -> Fallback Estável (3.6 Flash)
+        self.premium_models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
+        self.lite_models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
     @property
     def premium_model(self) -> str:
@@ -134,24 +134,29 @@ class GeminiLLM(LLMGateway):
         use_premium_model: bool = False
     ) -> AsyncGenerator[str, None]:
         models = self.premium_models if use_premium_model else self.lite_models
-        config = types.GenerateContentConfig(
-            temperature=temperature,
-            system_instruction=system_instruction
-        )
 
         last_error = None
         for i, model in enumerate(models):
             yielded_any = False
             try:
+                model_config = types.GenerateContentConfig(
+                    temperature=temperature,
+                    system_instruction=system_instruction,
+                    thinking_config=(
+                        types.ThinkingConfig(thinking_level="LOW")
+                        if model.startswith("gemini-3.") and "lite" not in model
+                        else None
+                    ),
+                )
                 response_stream = await self.client.aio.models.generate_content_stream(
                     model=model,
                     contents=prompt,
-                    config=config
+                    config=model_config
                 )
                 ait = response_stream.__aiter__()
-                # Timeout de 35s para o primeiro chunk: acomoda prefill com folga em horários de pico
+                # Timeout de 18s para o primeiro chunk: acomoda prefill + thinking LOW sem travar o usuário
                 try:
-                    first_chunk = await asyncio.wait_for(ait.__anext__(), timeout=35.0)
+                    first_chunk = await asyncio.wait_for(ait.__anext__(), timeout=18.0)
                     if first_chunk.text:
                         yielded_any = True
                         yield first_chunk.text
@@ -159,9 +164,9 @@ class GeminiLLM(LLMGateway):
                     return
                 except (asyncio.TimeoutError, TimeoutError):
                     logger.warning(
-                        f"⏱️ [LLM Stream Timeout] Modelo {model} não enviou primeiro token em 35s. Acionando fallback..."
+                        f"⏱️ [LLM Stream Timeout] Modelo {model} não enviou primeiro token em 18s. Acionando fallback..."
                     )
-                    raise TimeoutError(f"Timeout de 35s aguardando primeiro token do modelo {model}")
+                    raise TimeoutError(f"Timeout de 18s aguardando primeiro token do modelo {model}")
 
                 async for chunk in ait:
                     if chunk.text:

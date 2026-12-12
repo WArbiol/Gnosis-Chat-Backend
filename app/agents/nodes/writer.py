@@ -45,37 +45,63 @@ async def writer_node(state: GraphState, config: RunnableConfig) -> dict[str, An
     # 2. Construir contexto para o redator
     context_str = ""
     for idx, (text, cit) in enumerate(zip(chunks, available_citations)):
-        b_name = cit.get("book_name") if isinstance(cit, dict) else getattr(cit, "book_name", "Desconhecido")
-        b_author = cit.get("author") if isinstance(cit, dict) else getattr(cit, "author", "Desconhecido")
+        b_name = cit.get("book_name") if isinstance(cit, dict) else getattr(cit, "book_name", "Unknown")
+        b_author = cit.get("author") if isinstance(cit, dict) else getattr(cit, "author", "Unknown")
         b_page = cit.get("page") if isinstance(cit, dict) else getattr(cit, "page", 1)
         b_chapter = cit.get("chapter") if isinstance(cit, dict) else getattr(cit, "chapter", "N/A")
         context_str += (
-            f"[Fonte #{idx + 1}]\n"
-            f"Livro: {b_name}\n"
-            f"Autor: {b_author}\n"
-            f"Página: {b_page}\n"
-            f"Capítulo: {b_chapter or 'N/A'}\n"
-            f"Texto: {text}\n\n"
+            f"[Source #{idx + 1}]\n"
+            f"Book: {b_name}\n"
+            f"Author: {b_author}\n"
+            f"Page: {b_page}\n"
+            f"Chapter: {b_chapter or 'N/A'}\n"
+            f"Text: {text}\n\n"
         )
 
+    detected_lang = (state.get("response_language") or "").strip()
+    if not detected_lang:
+        user_profile = state.get("user")
+        pref = (
+            user_profile.get("preferred_locale")
+            if isinstance(user_profile, dict)
+            else getattr(user_profile, "preferred_locale", None)
+        )
+        lang_hint = {
+            "en": "English",
+            "es": "Spanish",
+            "pt": "Portuguese (pt-BR)",
+        }.get(pref or "", "")
+        language_directive = (
+            f"the EXACT same language as the User Question (if ambiguous, use {lang_hint})"
+            if lang_hint
+            else "the EXACT same language as the User Question"
+        )
+    else:
+        language_directive = detected_lang
+
     system_instruction = (
-        "Você é o Writer do sistema Pergunte à Gnosis. Sua tarefa é redigir uma resposta teológica e esotérica "
-        "extremamente profunda, clara e fiel às fontes fornecidas. Não invente nenhuma informação.\n"
-        "Regras estritas:\n"
-        "1. Escreva em formato markdown limpo e elegante.\n"
-        "2. Adicione referências explícitas no texto vinculadas às fontes usando o formato '[Livro, p. X]'.\n"
-        "3. Não mencione números de fontes internas (ex: não escreva '[Fonte #1]'). Use apenas o nome do livro e página.\n"
-        "4. Mantenha um tom respeitoso, solene e didático.\n"
-        "5. IMPORTANTE: Distinga rigorosamente o título das obras de referência (metadados dos livros) dos conceitos, seres ou entidades teológicas descritos no conteúdo. Nunca confunda ou associe o nome/título de um livro (ex: 'Pistis Sophia Desvelada', 'O Divino Daimon', 'O Livro Amarelo') como se fosse o nome de uma divindade, processo ou entidade descrita nas fontes, a menos que o texto explicitamente fundamente essa relação. Trate os metadados bibliográficos estritamente como referências de catalogação.\n"
-        "6. IDIOMA E GRAFIA: Responda OBRIGATORIAMENTE no mesmo idioma da pergunta do usuário (ex: se a pergunta for em português → responda em português do Brasil [pt-BR] usando grafias brasileiras legítimas como 'exata' e 'fato', e use sempre 'Gnosis' em vez de 'Gnose'; se for em espanhol → responda em espanhol; se for em inglês → responda em inglês; e assim por diante para qualquer idioma). Preserve os títulos originais dos livros nas citações '[Livro, p. X]'.\n"
-        "7. SÍNTESE E SUGESTÕES: No final absoluto da sua resposta, adicione uma linha contendo exatamente '---RECAP---' seguida de 2 a 3 frases sintetizando a jornada de aprendizado da resposta no mesmo idioma da pergunta do usuário. Em seguida, adicione uma linha contendo exatamente '---SUGESTOES---' e abaixo liste de 2 a 3 perguntas de continuação curtas e instigantes no mesmo idioma da pergunta do usuário (uma por linha, iniciando com '- ')."
+        f"CRITICAL OUTPUT LANGUAGE REQUIREMENT (HIGHEST PRIORITY):\n"
+        f"You MUST write your ENTIRE response — including the main answer, the '---RECAP---' section, and every bullet under '---SUGESTOES---' — strictly in {language_directive}.\n"
+        "The reference sources below are mostly in Portuguese and Spanish. Even when ALL reference sources are in Portuguese or Spanish, "
+        f"you MUST translate and synthesize the teachings faithfully into {language_directive}. NEVER default to Portuguese unless the user's question is in Portuguese.\n"
+        "- If writing in Portuguese: use Brazilian Portuguese (pt-BR) with authentic Brazilian spelling (e.g., 'exata', 'fato') and always use 'Gnosis' instead of 'Gnose'.\n"
+        "- Always preserve original book titles verbatim inside citations formatted as '[Book Title, p. X]'.\n\n"
+        "Role: You are the Writer of Ask Gnosis (Pergunte à Gnosis). Your task is to write a deeply insightful, clear, solemn, and didactic theological/esoteric answer strictly grounded in the provided reference sources. Never invent information.\n"
+        "Strict Rules:\n"
+        "1. Write in clean, elegant Markdown.\n"
+        "2. Include explicit inline citations linked to the provided sources using '[Book Title, p. X]'.\n"
+        "3. Never mention internal source numbers (e.g., never write '[Source #1]'). Use only the book title and page number.\n"
+        "4. Maintain a respectful, solemn, and didactic tone.\n"
+        "5. IMPORTANT: Strictly distinguish reference book titles (bibliographic metadata) from theological concepts, beings, or entities described in the text. Never treat a book title (e.g., 'Pistis Sophia Desvelada', 'O Divino Daimon', 'O Livro Amarelo') as if it were a deity, process, or entity unless the source text explicitly establishes that relationship.\n"
+        f"6. SUMMARY & FOLLOW-UPS: At the very end of your response, add a line containing exactly '---RECAP---' followed by 2 to 3 sentences synthesizing the learning journey strictly in {language_directive}. Then add a line containing exactly '---SUGESTOES---' and below it list 2 to 3 short, thought-provoking follow-up questions strictly in {language_directive} (one per line, starting with '- ')."
     )
 
     prompt = (
-        f"Fontes de Referência:\n{context_str}\n"
-        f"Histórico Recente da Conversa (Contexto auxiliar):\n{history}\n\n"
-        f"Pergunta do Usuário: {query}\n\n"
-        "Escreva a melhor resposta possível utilizando estritamente as fontes acima."
+        f"Reference Sources:\n{context_str}\n"
+        f"Recent Conversation History (Auxiliary context):\n{history}\n\n"
+        f"User Question: {query}\n\n"
+        f"IMPORTANT: Write the entire answer, ---RECAP---, and ---SUGESTOES--- strictly in {language_directive} "
+        "(matching the exact language of the User Question above), using only the facts from the Reference Sources."
     )
 
     from langchain_core.callbacks.manager import adispatch_custom_event

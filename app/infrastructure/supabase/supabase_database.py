@@ -44,20 +44,31 @@ class SupabaseDatabase(DatabaseGateway):
                     None,
                     lambda: self._execute(
                         lambda c: c.table("users")
-                        .select("id, email, avatar_url, plan, chamber_level, question_count, last_reset_at, created_at, stripe_customer_id, subscription_status, subscription_provider, current_period_end")
+                        .select("id, email, avatar_url, plan, chamber_level, question_count, last_reset_at, created_at, stripe_customer_id, subscription_status, subscription_provider, current_period_end, preferred_locale")
                         .eq("id", user_id)
                     )
                 )
             except Exception as select_err:
-                print(f"DEBUG DB: Falha ao carregar last_reset_at ({select_err}). Tentando fallback.")
-                response = await loop.run_in_executor(
-                    None,
-                    lambda: self._execute(
-                        lambda c: c.table("users")
-                        .select("id, email, avatar_url, plan, chamber_level, question_count, created_at, stripe_customer_id, subscription_status, subscription_provider, current_period_end")
-                        .eq("id", user_id)
+                print(f"DEBUG DB: Falha ao carregar colunas estendidas de users ({select_err}). Tentando fallback sem preferred_locale.")
+                try:
+                    response = await loop.run_in_executor(
+                        None,
+                        lambda: self._execute(
+                            lambda c: c.table("users")
+                            .select("id, email, avatar_url, plan, chamber_level, question_count, last_reset_at, created_at, stripe_customer_id, subscription_status, subscription_provider, current_period_end")
+                            .eq("id", user_id)
+                        )
                     )
-                )
+                except Exception as fallback_err:
+                    print(f"DEBUG DB: Falha no fallback intermediário de users ({fallback_err}). Tentando fallback mínimo.")
+                    response = await loop.run_in_executor(
+                        None,
+                        lambda: self._execute(
+                            lambda c: c.table("users")
+                            .select("id, email, avatar_url, plan, chamber_level, question_count, created_at, stripe_customer_id, subscription_status, subscription_provider, current_period_end")
+                            .eq("id", user_id)
+                        )
+                    )
             
             if not response.data:
                 # Tentamos criar o perfil na tabela public.users dinamicamente se não existir
@@ -81,7 +92,7 @@ class SupabaseDatabase(DatabaseGateway):
                             response = await loop.run_in_executor(
                                 None,
                                 lambda: self.client.table("users")
-                                .select("id, email, avatar_url, plan, chamber_level, question_count, last_reset_at, created_at, stripe_customer_id, subscription_status, subscription_provider, current_period_end")
+                                .select("id, email, avatar_url, plan, chamber_level, question_count, last_reset_at, created_at, stripe_customer_id, subscription_status, subscription_provider, current_period_end, preferred_locale")
                                 .eq("id", user_id)
                                 .execute()
                             )
@@ -168,6 +179,7 @@ class SupabaseDatabase(DatabaseGateway):
                 subscription_status=data.get("subscription_status", "free"),
                 subscription_provider=data.get("subscription_provider"),
                 current_period_end=period_end,
+                preferred_locale=data.get("preferred_locale"),
             )
         except Exception as e:
             if settings.app_env == "development":

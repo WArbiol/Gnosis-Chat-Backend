@@ -4,6 +4,7 @@ from uuid import UUID
 
 from supabase import Client
 
+from app.core.i18n import DEFAULT_CONVERSATION_TITLES
 from app.schemas.conversation import (
     ConversationDetail,
     ConversationResponse,
@@ -227,7 +228,7 @@ class ConversationService:
                 None,
                 lambda: self._execute(lambda c: c.table("conversations").select("title").eq("id", conversation_id)).data
             )
-            if not conv_data or conv_data[0].get("title") != "Nova conversa":
+            if not conv_data or conv_data[0].get("title") not in DEFAULT_CONVERSATION_TITLES:
                 return
         except Exception as e:
             print(f"Error checking conversation title for {conversation_id}: {e}")
@@ -238,8 +239,16 @@ class ConversationService:
         
         try:
             llm = get_llm()
-            prompt = f"Gere um título super curto e objetivo (máximo 3 a 5 palavras) para a seguinte dúvida de um usuário: '{initial_message}'"
-            system_instruction = "Você é um gerador de títulos. Retorne APENAS o título, sem aspas, sem ponto final. Capitalize a primeira letra de cada palavra principal."
+            prompt = (
+                "Generate a very short, clear title (3 to 5 words max) for the following user question. "
+                "CRITICAL: Write the title in the EXACT SAME LANGUAGE as the user question "
+                "(Portuguese -> Portuguese, Spanish -> Spanish, English -> English).\n"
+                f"User question: '{initial_message}'"
+            )
+            system_instruction = (
+                "You are a conversation title generator. Return ONLY the title in the same language as the user's message, "
+                "with no quotes and no trailing period. Use natural title capitalization."
+            )
             
             generated_title = await llm.generate_text(
                 prompt=prompt,

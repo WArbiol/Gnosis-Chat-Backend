@@ -2,6 +2,7 @@ from typing import Literal, Any
 from pydantic import BaseModel, Field
 from app.agents.state import GraphState, SessionCounters
 from app.application.interfaces.llm_gateway import LLMGateway
+from app.core.i18n import resolve_locale, t
 
 from langchain_core.runnables import RunnableConfig
 
@@ -12,6 +13,10 @@ class OrchestratorDecision(BaseModel):
     )
     next_step: Literal["researcher", "direct_response", "ask_user"] = Field(
         ..., description="Decide a rota. Escolha 'direct_response' APENAS para saudações simples (olá, bom dia), despedidas, ou sobre o app. Para QUALQUER pergunta sobre conceitos, amor, ego, consciência, morte, alma, espiritualidade ou estudos, escolha OBRIGATORIAMENTE 'researcher'. Escolha 'ask_user' apenas se for vaga demais."
+    )
+    response_language: str = Field(
+        default="",
+        description="Exact language name of the user's current question (e.g., 'English', 'Spanish', 'Portuguese (pt-BR)', 'French'). Always detect strictly from the user's question text."
     )
     sub_queries: list[str] = Field(
         default=[], description="Decomposição da query principal em até 3 sub-queries mais simples focadas em conceitos. IMPORTANTE: Nunca inclua nomes de livros, autores ou sufixos nas sub-queries, pois eles já serão filtrados via metadados e poluiriam os embeddings."
@@ -133,6 +138,13 @@ async def orchestrator_node(state: GraphState, config: RunnableConfig) -> dict[s
     books = list(set((ui_filters.get("books") or []) + (decision.inferred_books or [])))
     authors = list(set((ui_filters.get("authors") or []) + (decision.inferred_authors or [])))
     chapters = list(set((ui_filters.get("chapters") or []) + (decision.inferred_chapters or [])))
+    user_profile = state.get("user")
+    if isinstance(user_profile, dict):
+        effective_locale = resolve_locale(preferred_locale=user_profile.get("preferred_locale"))
+    else:
+        effective_locale = resolve_locale(
+            preferred_locale=getattr(user_profile, "preferred_locale", None)
+        )
 
     page_start = ui_filters.get("page_start") or decision.inferred_page_start
     page_end = ui_filters.get("page_end") or decision.inferred_page_end
@@ -154,9 +166,11 @@ async def orchestrator_node(state: GraphState, config: RunnableConfig) -> dict[s
     # Preservar a decomposição dinâmica em sub-queries (até 3) para cobrir perguntas complexas
     sub_queries = decision.sub_queries if decision.sub_queries else [query]
 
+
     # Retornar alterações no estado
     updates: dict[str, Any] = {
         "next_step": next_step,
+        "response_language": (decision.response_language or "").strip() or None,
         "metadata_filters": metadata_filters,
         "session_counters": counters
     }
@@ -164,9 +178,9 @@ async def orchestrator_node(state: GraphState, config: RunnableConfig) -> dict[s
     if next_step == "researcher":
         updates["sub_queries"] = sub_queries
     elif next_step == "direct_response":
-        updates["direct_answer"] = decision.direct_answer or "Como posso te ajudar hoje?"
+        updates["direct_answer"] = decision.direct_answer or t("fallback_direct_answer", effective_locale)
     elif next_step == "ask_user":
-        updates["clarification_question"] = decision.clarification_question or "Poderia esclarecer melhor a sua pergunta?"
+        updates["clarification_question"] = decision.clarification_question or t("fallback_clarification", effective_locale)
         counters["ask_user_calls"] += 1
 
     return updates
