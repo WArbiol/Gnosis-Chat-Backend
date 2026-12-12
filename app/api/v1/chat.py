@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request, Backgrou
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.core.i18n import resolve_locale, t
 from app.core.security import get_current_user
 from app.core.dependencies import get_supabase_client
 from app.schemas.chat import ChatRequest, UIFilters
@@ -95,6 +96,11 @@ async def ask(
             payload.query
         )
 
+    locale = resolve_locale(
+        preferred_locale=user.preferred_locale,
+        accept_language=request.headers.get("accept-language"),
+    )
+
     async def event_generator():
         try:
             async for event in use_case.execute(
@@ -102,7 +108,8 @@ async def ask(
                 user_id=user.id,
                 ui_filters=payload.ui_filters or UIFilters(),
                 user_profile=user,
-                conversation_id=str(payload.conversation_id) if payload.conversation_id else None
+                conversation_id=str(payload.conversation_id) if payload.conversation_id else None,
+                locale=locale,
             ):
                 event_name = event.get("event", "message")
                 yield f"event: {event_name}\ndata: {json.dumps(event)}\n\n"
@@ -125,7 +132,7 @@ async def ask(
             error_payload = {
                 "event": "error",
                 "code": "INTERNAL_ERROR",
-                "message": "Ocorreu um erro interno ao processar sua pergunta."
+                "message": t("internal_error", locale),
             }
             yield f"event: error\ndata: {json.dumps(error_payload)}\n\n"
 
@@ -140,18 +147,24 @@ async def ask(
 
 @router.post("/clarify")
 async def clarify(
+    http_request: Request,
     request: ClarifyRequest,
     user: UserProfile = Depends(get_current_user),
     use_case: ClarifyUseCase = Depends(get_clarify_use_case)
 ):
     """Responde à pergunta clarificadora (HIL) e retoma a execução do grafo em tempo real via SSE."""
-    
+    locale = resolve_locale(
+        preferred_locale=user.preferred_locale,
+        accept_language=http_request.headers.get("accept-language"),
+    )
+
     async def event_generator():
         try:
             async for event in use_case.execute(
                 conversation_id=str(request.conversation_id),
                 user_response=request.user_response,
-                user_id=user.id
+                user_id=user.id,
+                locale=locale,
             ):
                 event_name = event.get("event", "message")
                 yield f"event: {event_name}\ndata: {json.dumps(event)}\n\n"
@@ -160,7 +173,7 @@ async def clarify(
             error_payload = {
                 "event": "error",
                 "code": "INTERNAL_ERROR",
-                "message": "Ocorreu um erro ao retomar o processamento da clarificação."
+                "message": t("clarify_error", locale),
             }
             yield f"event: error\ndata: {json.dumps(error_payload)}\n\n"
 

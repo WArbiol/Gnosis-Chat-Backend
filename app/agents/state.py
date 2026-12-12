@@ -28,6 +28,7 @@ class GraphState(TypedDict, total=False):
     # --- Orchestrator ---
     sub_queries: list[str]              # Queries decompostas para pesquisar
     next_step: str                      # Próximo nó decidido pelo orquestrador
+    response_language: str | None       # Idioma detectado da pergunta atual (ex: 'English', 'Spanish', 'Portuguese (pt-BR)')
     orchestrator_checklist: dict[str, Any] # Checklist de sub-queries e etapas
     session_counters: SessionCounters   # Contadores de limite da sessão
 
