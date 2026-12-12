@@ -292,6 +292,15 @@ class AskRagUseCase:
                             "message": STATUS_MESSAGES[current_node]
                         }
 
+                    elif event_type == "on_custom_event" and event.get("name") == "writer_reset":
+                        tokens_emitted = 0
+                        last_emitted_node = "writer"
+                        yield {
+                            "event": "status",
+                            "agent": "writer",
+                            "message": STATUS_MESSAGES["writer"]
+                        }
+
                     elif event_type == "on_custom_event" and event.get("name") == "writer_token":
                         text = event.get("data", {}).get("text")
                         if text:

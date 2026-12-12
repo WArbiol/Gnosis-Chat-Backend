@@ -1,6 +1,8 @@
 import asyncio
+import inspect
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Any, Type, AsyncGenerator
 from google import genai
 from google.genai import types
@@ -131,7 +133,8 @@ class GeminiLLM(LLMGateway):
         prompt: str,
         system_instruction: str | None = None,
         temperature: float = 0.2,
-        use_premium_model: bool = False
+        use_premium_model: bool = False,
+        on_stream_reset: Callable[[], Awaitable[None] | None] | None = None,
     ) -> AsyncGenerator[str, None]:
         models = self.premium_models if use_premium_model else self.lite_models
 
@@ -175,12 +178,21 @@ class GeminiLLM(LLMGateway):
                 return
             except Exception as e:
                 last_error = e
-                if yielded_any or not is_overload_or_spike(e):
+                next_model = models[i + 1] if i + 1 < len(models) else None
+                can_recover_mid_stream = yielded_any and on_stream_reset is not None
+                if not is_overload_or_spike(e) or next_model is None or (yielded_any and not can_recover_mid_stream):
                     logger.error(f"Erro irrecuperável no streaming com modelo {model}: {e}")
                     raise e
 
-                next_model = models[i + 1] if i + 1 < len(models) else None
-                if next_model:
+                if yielded_any and on_stream_reset is not None:
+                    logger.warning(
+                        f"⚠️ [LLM Mid-Stream Fallback] Modelo {model} sobrecarregado após iniciar streaming "
+                        f"({getattr(e, 'code', 'spikes/timeout')}). Resetando buffer e tentando {next_model}..."
+                    )
+                    reset_result = on_stream_reset()
+                    if inspect.isawaitable(reset_result):
+                        await reset_result
+                else:
                     logger.warning(
                         f"⚠️ [LLM Stream Fallback] Modelo {model} sobrecarregado ({getattr(e, 'code', 'spikes/timeout')}). "
                         f"Tentando {next_model} em tempo real..."

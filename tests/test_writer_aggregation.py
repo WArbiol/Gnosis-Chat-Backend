@@ -38,7 +38,7 @@ async def test_writer_round_robin_interleaving():
     captured_prompt = []
 
     class MockStreamLLM:
-        async def generate_text_stream(self, prompt, system_instruction=None, temperature=0.2, use_premium_model=False):
+        async def generate_text_stream(self, prompt, system_instruction=None, temperature=0.2, use_premium_model=False, on_stream_reset=None):
             captured_prompt.append(prompt)
             yield "Resposta gerada com sucesso."
 

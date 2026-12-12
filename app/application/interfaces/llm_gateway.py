@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Awaitable, Callable
 from typing import Any, Type
 
 class LLMGateway(ABC):
@@ -21,7 +22,8 @@ class LLMGateway(ABC):
         prompt: str,
         system_instruction: str | None = None,
         temperature: float = 0.2,
-        use_premium_model: bool = False
+        use_premium_model: bool = False,
+        on_stream_reset: Callable[[], Awaitable[None] | None] | None = None,
     ) -> Any:
         """Gera um stream de texto a partir do prompt."""
         pass
