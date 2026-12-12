@@ -201,8 +201,13 @@ class AskRagUseCase:
                 await queue.put({"type": "final_payload", "data": final_payload})
                 
             except Exception as e:
-                logger.error(f"Erro na execução do RAG agêntico em background: {e}", exc_info=True)
-                await queue.put({"type": "error", "error": str(e)})
+                if "23503" in str(e) and "messages_conversation_id_fkey" in str(e):
+                    logger.info(
+                        f"Conversa {conversation_id} foi removida antes do salvamento final; ignorando persistência."
+                    )
+                else:
+                    logger.error(f"Erro na execução do RAG agêntico em background: {e}", exc_info=True)
+                    await queue.put({"type": "error", "error": str(e)})
             finally:
                 await queue.put({"type": "done"})
 
