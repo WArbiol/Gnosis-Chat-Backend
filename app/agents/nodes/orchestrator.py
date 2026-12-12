@@ -2,6 +2,7 @@ from typing import Literal, Any
 from pydantic import BaseModel, Field
 from app.agents.state import GraphState, SessionCounters
 from app.application.interfaces.llm_gateway import LLMGateway
+from app.core.i18n import resolve_locale, t
 
 from langchain_core.runnables import RunnableConfig
 
@@ -12,6 +13,10 @@ class OrchestratorDecision(BaseModel):
     )
     next_step: Literal["researcher", "direct_response", "ask_user"] = Field(
         ..., description="Decide a rota. Escolha 'direct_response' APENAS para saudações simples (olá, bom dia), despedidas, ou sobre o app. Para QUALQUER pergunta sobre conceitos, amor, ego, consciência, morte, alma, espiritualidade ou estudos, escolha OBRIGATORIAMENTE 'researcher'. Escolha 'ask_user' apenas se for vaga demais."
+    )
+    response_language: str = Field(
+        default="",
+        description="Exact language name of the user's current question (e.g., 'English', 'Spanish', 'Portuguese (pt-BR)', 'French'). Always detect strictly from the user's question text."
     )
     sub_queries: list[str] = Field(
         default=[], description="Decomposição da query principal em até 3 sub-queries mais simples focadas em conceitos. IMPORTANTE: Nunca inclua nomes de livros, autores ou sufixos nas sub-queries, pois eles já serão filtrados via metadados e poluiriam os embeddings."
@@ -142,8 +147,12 @@ async def orchestrator_node(state: GraphState, config: RunnableConfig) -> dict[s
     user_profile = state.get("user")
     if isinstance(user_profile, dict):
         max_chamber = user_profile.get("chamber_level", 1)
+        effective_locale = resolve_locale(preferred_locale=user_profile.get("preferred_locale"))
     else:
         max_chamber = user_profile.chamber_level if user_profile else 1
+        effective_locale = resolve_locale(
+            preferred_locale=getattr(user_profile, "preferred_locale", None)
+        )
     # Se o filtro pedir nível acima do do usuário, reduzimos para o permitido
     if chamber_levels:
         chamber_levels = [c for c in chamber_levels if c <= max_chamber]
@@ -206,23 +215,24 @@ async def orchestrator_node(state: GraphState, config: RunnableConfig) -> dict[s
             if restricted_books or restricted_authors:
                 warnings = []
                 if restricted_books:
-                    warnings.append(f"obras da Segunda Câmara (ex: *{', '.join(restricted_books)}*)")
+                    warnings.append(
+                        t("chamber_warning_books", effective_locale, items=", ".join(restricted_books))
+                    )
                 if restricted_authors:
-                    warnings.append(f"autores restritos à Segunda Câmara (ex: *{', '.join(restricted_authors)}*)")
-                
-                joined_warnings = " e ".join(warnings)
-                chamber_warning = (
-                    f"⚠️ **Nota de Acesso à Câmara**: Identificamos que a sua pergunta faz referência a {joined_warnings}. "
-                    "Como a sua conta atual possui acesso apenas à **Primeira Câmara (Público)**, buscamos as informações e "
-                    "correspondências disponíveis nas obras públicas da Primeira Câmara. Caso queira acessar o conteúdo restrito da Segunda Câmara, "
-                    "verifique com a administração a liberação correspondente."
-                )
+                    warnings.append(
+                        t("chamber_warning_authors", effective_locale, items=", ".join(restricted_authors))
+                    )
+
+                conjunction = t("chamber_warning_conjunction", effective_locale)
+                joined_warnings = conjunction.join(warnings)
+                chamber_warning = t("chamber_warning_body", effective_locale, details=joined_warnings)
         except Exception as e:
             print(f"Erro ao verificar catálogo de restrições da Segunda Câmara: {e}")
 
     # Retornar alterações no estado
     updates: dict[str, Any] = {
         "next_step": next_step,
+        "response_language": (decision.response_language or "").strip() or None,
         "metadata_filters": metadata_filters,
         "session_counters": counters
     }
@@ -232,9 +242,9 @@ async def orchestrator_node(state: GraphState, config: RunnableConfig) -> dict[s
     if next_step == "researcher":
         updates["sub_queries"] = sub_queries
     elif next_step == "direct_response":
-        updates["direct_answer"] = decision.direct_answer or "Como posso te ajudar hoje?"
+        updates["direct_answer"] = decision.direct_answer or t("fallback_direct_answer", effective_locale)
     elif next_step == "ask_user":
-        updates["clarification_question"] = decision.clarification_question or "Poderia esclarecer melhor a sua pergunta?"
+        updates["clarification_question"] = decision.clarification_question or t("fallback_clarification", effective_locale)
         counters["ask_user_calls"] += 1
 
     return updates

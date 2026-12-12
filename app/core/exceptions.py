@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 
+from app.core.i18n import resolve_locale, t
 from app.schemas.common import ErrorResponse
 
 
@@ -59,10 +60,11 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RateLimitExceeded)
     def rate_limit_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+        locale = resolve_locale(accept_language=request.headers.get("accept-language"))
         return JSONResponse(
             status_code=429,
             content=ErrorResponse(
                 code="TOO_MANY_REQUESTS",
-                message="Muitas requisições. Por favor, aguarde um momento antes de enviar a próxima pergunta."
+                message=t("rate_limit", locale),
             ).model_dump(),
         )

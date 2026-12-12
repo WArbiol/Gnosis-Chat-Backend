@@ -1,5 +1,6 @@
 import logging
 from typing import AsyncGenerator, Any
+from app.core.i18n import SupportedLocale, t
 from app.application.interfaces.llm_gateway import LLMGateway
 from app.application.interfaces.vector_store_gateway import VectorStoreGateway
 from app.application.interfaces.reranker_gateway import RerankerGateway
@@ -27,7 +28,8 @@ class ClarifyUseCase:
         self,
         conversation_id: str,
         user_response: str,
-        user_id: str
+        user_id: str,
+        locale: SupportedLocale = "pt",
     ) -> AsyncGenerator[dict[str, Any], None]:
         """Atualiza o estado do checkpoint e retoma a execução do grafo em tempo real."""
         
@@ -161,5 +163,6 @@ class ClarifyUseCase:
             logger.error(f"Erro ao retomar grafo na clarificação: {e}", exc_info=True)
             yield {
                 "event": "error",
-                "message": f"Erro interno na clarificação: {str(e)}"
+                "code": "INTERNAL_ERROR",
+                "message": t("clarify_error", locale),
             }
