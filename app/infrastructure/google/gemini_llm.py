@@ -45,10 +45,22 @@ class GeminiLLM(LLMGateway):
 
     def __init__(self) -> None:
         self.client = genai.Client(api_key=settings.google_api_key)
-        # Cascata direta, rápida e estável:
-        # Primário (3.5 Flash-Lite) -> Fallback Rápido (3.1 Flash-Lite) -> Fallback Estável (3.6 Flash)
-        self.premium_models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
+        # Cascata Writer (Premium): Hydrogen (LOW) -> 3.6 Flash (MINIMAL) -> 3.5 Flash-Lite
+        # Cascata Nós Internos (Lite): 3.5 Flash-Lite -> 3.1 Flash-Lite
+        self.premium_models = ["gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
         self.lite_models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+
+    @staticmethod
+    def _thinking_config_for(model: str) -> types.ThinkingConfig | None:
+        if "lite" in model:
+            return None
+        if model.startswith("gemini-4"):
+            return types.ThinkingConfig(thinking_level="LOW")
+        if model == "gemini-3.6-flash":
+            return types.ThinkingConfig(thinking_level="MINIMAL")
+        if model.startswith("gemini-3."):
+            return types.ThinkingConfig(thinking_level="LOW")
+        return None
 
     @property
     def premium_model(self) -> str:
@@ -96,13 +108,13 @@ class GeminiLLM(LLMGateway):
         use_premium_model: bool = False
     ) -> str:
         models = self.premium_models if use_premium_model else self.lite_models
-        config = types.GenerateContentConfig(
-            temperature=temperature,
-            system_instruction=system_instruction
-        )
-
         last_error = None
         for i, model in enumerate(models):
+            config = types.GenerateContentConfig(
+                temperature=temperature,
+                system_instruction=system_instruction,
+                thinking_config=self._thinking_config_for(model),
+            )
             try:
                 response = await self._execute_generate_content(
                     model=model,
@@ -145,11 +157,7 @@ class GeminiLLM(LLMGateway):
                 model_config = types.GenerateContentConfig(
                     temperature=temperature,
                     system_instruction=system_instruction,
-                    thinking_config=(
-                        types.ThinkingConfig(thinking_level="LOW")
-                        if model.startswith("gemini-3.") and "lite" not in model
-                        else None
-                    ),
+                    thinking_config=self._thinking_config_for(model),
                 )
                 response_stream = await self.client.aio.models.generate_content_stream(
                     model=model,
@@ -210,16 +218,16 @@ class GeminiLLM(LLMGateway):
         use_premium_model: bool = False
     ) -> Any:
         models = self.premium_models if use_premium_model else self.lite_models
-        config = types.GenerateContentConfig(
-            temperature=temperature,
-            system_instruction=system_instruction,
-            response_mime_type="application/json",
-            response_schema=response_schema
-        )
-
         response = None
         last_error = None
         for i, model in enumerate(models):
+            config = types.GenerateContentConfig(
+                temperature=temperature,
+                system_instruction=system_instruction,
+                response_mime_type="application/json",
+                response_schema=response_schema,
+                thinking_config=self._thinking_config_for(model),
+            )
             try:
                 response = await self._execute_generate_content(
                     model=model,
