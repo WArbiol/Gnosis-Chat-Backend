@@ -45,11 +45,11 @@ class GeminiLLM(LLMGateway):
 
     def __init__(self) -> None:
         self.client = genai.Client(api_key=settings.google_api_key)
-        # Cascata Writer (Premium): 3.7 Flash (LOW) -> 4 Hydrogen (LOW) -> 3.6 Flash (MINIMAL) -> 3.5 Flash-Lite
+        # Cascata Writer (Premium): 4 Hydrogen (LOW) -> 3.7 Flash (LOW) -> 3.6 Flash (MINIMAL) -> 3.5 Flash-Lite
         # Cascata Nós Internos (Lite): 3.5 Flash-Lite -> 3.1 Flash-Lite
         self.premium_models = [
-            "gemini-3.7-flash",
             "gemini-4-hydrogen",
+            "gemini-3.7-flash",
             "gemini-3.6-flash",
             "gemini-3.5-flash-lite",
         ]
@@ -170,9 +170,9 @@ class GeminiLLM(LLMGateway):
                     config=model_config
                 )
                 ait = response_stream.__aiter__()
-                # Timeout de 18s para o primeiro chunk: acomoda prefill + thinking LOW sem travar o usuário
+                # Timeout de 11s para o primeiro chunk: acomoda prefill + thinking LOW e evita travar na fila
                 try:
-                    first_chunk = await asyncio.wait_for(ait.__anext__(), timeout=18.0)
+                    first_chunk = await asyncio.wait_for(ait.__anext__(), timeout=11.0)
                     if first_chunk.text:
                         yielded_any = True
                         yield first_chunk.text
@@ -180,9 +180,9 @@ class GeminiLLM(LLMGateway):
                     return
                 except (asyncio.TimeoutError, TimeoutError):
                     logger.warning(
-                        f"⏱️ [LLM Stream Timeout] Modelo {model} não enviou primeiro token em 18s. Acionando fallback..."
+                        f"⏱️ [LLM Stream Timeout] Modelo {model} não enviou primeiro token em 11s. Acionando fallback..."
                     )
-                    raise TimeoutError(f"Timeout de 18s aguardando primeiro token do modelo {model}")
+                    raise TimeoutError(f"Timeout de 11s aguardando primeiro token do modelo {model}")
 
                 async for chunk in ait:
                     if chunk.text:
