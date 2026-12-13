@@ -28,7 +28,7 @@ async def process_single_query(
     vector_store: VectorStoreGateway,
     reranker: RerankerGateway,
     skip_transform: bool = False,
-    top_n: int = 12
+    top_n: int = 14
 ) -> ResearchResult:
     """Processa uma única sub-query: transform, embed, retrieval e re-rank."""
     # 1. Query Transformation
@@ -60,7 +60,7 @@ async def process_single_query(
             "relevance_scores": []
         }
 
-    # 4. Cross-Encoder Re-Ranking (Vertex AI) -> seleciona top N (padrão 12)
+    # 4. Cross-Encoder Re-Ranking (Vertex AI) -> seleciona top N (padrão 14)
     ranked_chunks = await reranker.rerank(
         query=sub_query,
         documents=raw_chunks,
@@ -115,11 +115,11 @@ async def researcher_node(state: GraphState, config: RunnableConfig) -> dict[str
 
     # Busca Adaptativa: Aumenta a quantidade de chunks re-ranqueados em buscas de refino
     if critique_loops == 0:
-        adaptive_top_n = 12
+        adaptive_top_n = 14
     elif critique_loops == 1:
-        adaptive_top_n = 15
+        adaptive_top_n = 18
     else:
-        adaptive_top_n = 20
+        adaptive_top_n = 22
 
     # 1. Executar pesquisas assíncronas com leve espaçamento entre sub-queries para prevenir burst rate-limits (429) no embedding
     async def _execute_with_delay(index: int, query_text: str) -> ResearchResult:

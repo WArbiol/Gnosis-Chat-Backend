@@ -16,7 +16,7 @@ async def writer_node(state: GraphState, config: RunnableConfig) -> dict[str, An
     # 1. Agregar chunks e citações com intercalação equilibrada (Round-Robin) entre as sub-queries.
     # Garante que os melhores resultados ranqueados pelo Vertex AI de CADA sub-query
     # entrem no contexto do Redator sem que uma sub-query monopolize todas as vagas.
-    MAX_WRITER_CHUNKS = 12
+    MAX_WRITER_CHUNKS = 14
     chunks: list[str] = []
     available_citations: list[CitationResponse] = []
     seen_chunks = set()
