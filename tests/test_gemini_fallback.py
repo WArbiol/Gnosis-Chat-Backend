@@ -32,8 +32,8 @@ async def test_generate_text_fallback_on_503():
 
     assert result == "Resposta vinda do fallback 3.5"
     assert mock_generate.call_count == 2
-    assert mock_generate.call_args_list[0].kwargs["model"] == "gemini-3.7-flash"
-    assert mock_generate.call_args_list[1].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_generate.call_args_list[0].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_generate.call_args_list[1].kwargs["model"] == "gemini-3.7-flash"
 
 
 @pytest.mark.asyncio
@@ -65,8 +65,8 @@ async def test_generate_text_stream_fallback_on_503():
 
     assert "".join(collected) == "Chunk 1 Chunk 2"
     assert mock_stream_call.call_count == 2
-    assert mock_stream_call.call_args_list[0].kwargs["model"] == "gemini-3.7-flash"
-    assert mock_stream_call.call_args_list[1].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_stream_call.call_args_list[0].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_stream_call.call_args_list[1].kwargs["model"] == "gemini-3.7-flash"
 
 
 @pytest.mark.asyncio
@@ -92,8 +92,8 @@ async def test_generate_json_fallback_on_503():
     assert isinstance(result, SampleSchema)
     assert result.summary == "Sucesso no fallback JSON"
     assert mock_generate.call_count == 2
-    assert mock_generate.call_args_list[0].kwargs["model"] == "gemini-3.7-flash"
-    assert mock_generate.call_args_list[1].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_generate.call_args_list[0].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_generate.call_args_list[1].kwargs["model"] == "gemini-3.7-flash"
 
 
 @pytest.mark.asyncio
@@ -125,8 +125,8 @@ async def test_generate_text_stream_double_fallback_on_503():
 
     assert "".join(collected) == "Resposta do 2.5"
     assert mock_stream_call.call_count == 4
-    assert mock_stream_call.call_args_list[0].kwargs["model"] == "gemini-3.7-flash"
-    assert mock_stream_call.call_args_list[1].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_stream_call.call_args_list[0].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_stream_call.call_args_list[1].kwargs["model"] == "gemini-3.7-flash"
     assert mock_stream_call.call_args_list[2].kwargs["model"] == "gemini-3.6-flash"
     assert mock_stream_call.call_args_list[3].kwargs["model"] == "gemini-3.5-flash-lite"
     assert mock_stream_call.call_args_list[0].kwargs["config"].thinking_config.thinking_level.value == "LOW"
@@ -157,8 +157,8 @@ async def test_generate_json_fallback_on_timeout():
     assert isinstance(result, SampleSchema)
     assert result.summary == "Sucesso após timeout"
     assert mock_generate.call_count == 2
-    assert mock_generate.call_args_list[0].kwargs["model"] == "gemini-3.7-flash"
-    assert mock_generate.call_args_list[1].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_generate.call_args_list[0].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_generate.call_args_list[1].kwargs["model"] == "gemini-3.7-flash"
 
 
 @pytest.mark.asyncio
@@ -225,8 +225,8 @@ async def test_generate_text_stream_mid_stream_503_recovers_with_reset_callback(
     assert reset_count == 1
     assert "".join(collected) == "Resposta completa do fallback."
     assert mock_stream_call.call_count == 2
-    assert mock_stream_call.call_args_list[0].kwargs["model"] == "gemini-3.7-flash"
-    assert mock_stream_call.call_args_list[1].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_stream_call.call_args_list[0].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_stream_call.call_args_list[1].kwargs["model"] == "gemini-3.7-flash"
     assert mock_stream_call.call_args_list[0].kwargs["config"].thinking_config.thinking_level.value == "LOW"
     assert mock_stream_call.call_args_list[1].kwargs["config"].thinking_config.thinking_level.value == "LOW"
 
