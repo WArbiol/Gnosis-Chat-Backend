@@ -44,8 +44,13 @@ class GeminiLLM(LLMGateway):
     """Implementação simplificada e robusta do LLMGateway com cascata direta e timeouts saudáveis."""
 
     def __init__(self) -> None:
-        self.client = genai.Client(api_key=settings.google_api_key)
-        # Cascata Writer (Premium): 4 Hydrogen (LOW) -> 3.7 Flash (LOW) -> 3.6 Flash (MINIMAL) -> 3.5 Flash-Lite
+        self.client = genai.Client(
+            api_key=settings.google_api_key,
+            http_options=types.HttpOptions(
+                retry_options=types.HttpRetryOptions(attempts=1)
+            ),
+        )
+        # Cascata Writer (Premium): 4 Hydrogen (LOW) -> 3.7 Flash (LOW) -> 3.6 Flash (LOW) -> 3.5 Flash-Lite
         # Cascata Nós Internos (Lite): 3.5 Flash-Lite -> 3.1 Flash-Lite
         self.premium_models = [
             "gemini-4-hydrogen",
@@ -59,11 +64,7 @@ class GeminiLLM(LLMGateway):
     def _thinking_config_for(model: str) -> types.ThinkingConfig | None:
         if "lite" in model:
             return None
-        if model.startswith("gemini-4"):
-            return types.ThinkingConfig(thinking_level="LOW")
-        if model == "gemini-3.6-flash":
-            return types.ThinkingConfig(thinking_level="MINIMAL")
-        if model.startswith("gemini-3."):
+        if model.startswith("gemini-4") or model.startswith("gemini-3."):
             return types.ThinkingConfig(thinking_level="LOW")
         return None
 

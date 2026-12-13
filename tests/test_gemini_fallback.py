@@ -131,8 +131,9 @@ async def test_generate_text_stream_double_fallback_on_503():
     assert mock_stream_call.call_args_list[3].kwargs["model"] == "gemini-3.5-flash-lite"
     assert mock_stream_call.call_args_list[0].kwargs["config"].thinking_config.thinking_level.value == "LOW"
     assert mock_stream_call.call_args_list[1].kwargs["config"].thinking_config.thinking_level.value == "LOW"
-    assert mock_stream_call.call_args_list[2].kwargs["config"].thinking_config.thinking_level.value == "MINIMAL"
+    assert mock_stream_call.call_args_list[2].kwargs["config"].thinking_config.thinking_level.value == "LOW"
     assert mock_stream_call.call_args_list[3].kwargs["config"].thinking_config is None
+    assert llm.client._api_client._http_options.retry_options.attempts == 1
 
 
 @pytest.mark.asyncio
