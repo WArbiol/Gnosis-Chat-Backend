@@ -45,9 +45,14 @@ class GeminiLLM(LLMGateway):
 
     def __init__(self) -> None:
         self.client = genai.Client(api_key=settings.google_api_key)
-        # Cascata Writer (Premium): Hydrogen (LOW) -> 3.6 Flash (MINIMAL) -> 3.5 Flash-Lite
+        # Cascata Writer (Premium): 3.7 Flash (LOW) -> 4 Hydrogen (LOW) -> 3.6 Flash (MINIMAL) -> 3.5 Flash-Lite
         # Cascata Nós Internos (Lite): 3.5 Flash-Lite -> 3.1 Flash-Lite
-        self.premium_models = ["gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
+        self.premium_models = [
+            "gemini-3.7-flash",
+            "gemini-4-hydrogen",
+            "gemini-3.6-flash",
+            "gemini-3.5-flash-lite",
+        ]
         self.lite_models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
     @staticmethod
