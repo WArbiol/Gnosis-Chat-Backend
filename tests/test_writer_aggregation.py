@@ -65,9 +65,12 @@ async def test_writer_round_robin_interleaving():
     assert "Chunk_SQ2_2" in prompt
     assert "Chunk_SQ3_2" in prompt
 
-    # E o 10º chunk pertence a SQ1_3
+    # Com teto de 12 chunks, as 3 sub-queries recebem exatamente 4 chunks cada (0..3)
     assert "Chunk_SQ1_3" in prompt
+    assert "Chunk_SQ2_3" in prompt
+    assert "Chunk_SQ3_3" in prompt
 
-    # Chunks de menor relevância (>3) das sub-queries NÃO entraram (já que o teto é 10)
+    # Chunks de menor relevância (>=4) das sub-queries NÃO entraram (já que o teto é 12)
+    assert "Chunk_SQ1_4" not in prompt
     assert "Chunk_SQ2_4" not in prompt
     assert "Chunk_SQ3_4" not in prompt
