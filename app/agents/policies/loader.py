@@ -24,9 +24,10 @@ POLICY_CATALOG: dict[PolicyTag, PolicySpec] = {
         tag="sexualidade_identidade",
         filename="sexualidade_identidade.md",
         critique_description=(
-            "Ative quando a pergunta do usuário OU qualquer trecho recuperado das obras "
-            "tratar de orientação sexual (homossexualidade, lesbianismo, LGBTQIA+) ou termos "
-            "doutrinários associados a essas passagens (como 'Esfera de Lilith' ou 'Infrassexo')."
+            "Ative SOMENTE quando a pergunta do usuário OU algum trecho recuperado das obras "
+            "tratar EXPLICITAMENTE de orientação sexual (homossexualidade, lesbianismo, pessoas LGBTQIA+) "
+            "ou dos termos 'Esfera de Lilith' / 'Infrassexo' / 'Infrassexualidade'. "
+            "NUNCA ative para temas gerais de ego, essência, personalidade, identidade espiritual ou sexualidade genérica."
         ),
         keyword_patterns=(
             re.compile(r"\bhomossexua\w*"),
@@ -63,8 +64,8 @@ def build_critique_policy_catalog() -> str:
     """Builds the compact policy index appended to the Critique system instruction."""
     lines = [
         "DETECÇÃO DE POLÍTICAS EDITORIAIS (policy_tags):",
-        "Analise a pergunta do usuário E todos os trechos recuperados das obras.",
-        "Se algum tema abaixo aparecer (mesmo que apenas nos trechos recuperados), inclua a tag correspondente em 'policy_tags'. Caso contrário, retorne lista vazia [].",
+        "Por padrão (na grande maioria das perguntas), retorne lista vazia [].",
+        "Analise a pergunta do usuário E os trechos recuperados das obras e SÓ inclua uma tag se houver menção explícita e inequívoca ao critério abaixo:",
     ]
     for spec in POLICY_CATALOG.values():
         lines.append(f"- '{spec.tag}': {spec.critique_description}")
