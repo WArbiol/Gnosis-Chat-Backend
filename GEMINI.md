@@ -34,8 +34,8 @@ The active graph (`app/agents/graph.py`) coordinates 5 main nodes (full ecosyste
 
 *   **`orchestrator`** (`lite_models`: `gemini-3.5-flash-lite` → `3.1-flash-lite` → `2.5-flash`): Decides whether the query needs RAG (`researcher`), `direct_response`, or Human-in-the-Loop (`ask_user`), and extracts metadata filters / sub-queries.
 *   **`researcher`**: Fetches relevant chunks from Qdrant (`gemini-embedding-2-preview`) and applies Vertex AI Ranking API with Round-Robin aggregation.
-*   **`critique`** (`lite_models`): Evaluates retrieved evidence sufficiency. If insufficient, routes **directly back to `researcher`** (bypassing `orchestrator`, max 2 retries); otherwise routes to `writer`.
-*   **`writer`** (`premium_models`: `gemini-3.8-flash` → `3.5-flash` → `2.5-flash`): Streams the final response with strict inline citations (`[Book, p. X]`), embedded summary (`---RECAP---`), and follow-up suggestions (`---SUGESTOES---`) directly to `END`.
+*   **`critique`** (`lite_models`): Evaluates retrieved evidence sufficiency and detects applicable editorial policy tags (`policy_tags`) via semantic classification + deterministic keyword safety net (`app/agents/policies/`). If insufficient, routes **directly back to `researcher`** (bypassing `orchestrator`, max 2 retries); otherwise routes to `writer`.
+*   **`writer`** (`premium_models`: `gemini-3.8-flash` → `3.5-flash` → `2.5-flash`): Dynamically injects active Policy Wiki markdown docs only when `policy_tags` is non-empty, and streams the final response with strict inline citations (`[Book, p. X]`), embedded summary (`---RECAP---`), and follow-up suggestions (`---SUGESTOES---`) directly to `END`.
 *   **`direct_response` / `ask_user`** (`lite_models`): Handle greetings/meta-questions or pause via PostgreSQL checkpointer for user clarification.
 
 ---
@@ -74,6 +74,12 @@ The active graph (`app/agents/graph.py`) coordinates 5 main nodes (full ecosyste
 ### 5. 📚 Estrita Fidelidade e Citações (Strict Source Fidelity)
 *   **Rule**: The AI must not invent or presume facts. If the retrieved context does not contain the answer, the writer must decline to answer and ask the user to provide the source pages.
 *   **Rule**: Every assertion must be cited in the text using `[Nome do Livro, p. X]`.
+
+### 6. 🛡️ On-Demand Editorial Policy Wiki (`app/agents/policies/`)
+*   **Architecture**: Editorial policies for sensitive topics live as versioned Markdown files in `app/agents/policies/` (`index.md` + `<tag>.md`), cached in memory via `@lru_cache` (`loader.py`).
+*   **Routing**: `critique` inspects both the user question and all retrieved book chunks (`policy_tags` in `CritiqueVerdict` + deterministic keyword safety net) and injects matching `.md` files into `writer` only when triggered — keeping normal queries completely clean.
+*   **Multi-turn Reset**: `policy_tags` is explicitly reset to `[]` in `AskRagUseCase` (`initial_state`) every turn so tags never leak across turns via the LangGraph checkpointer.
+*   **Docker Packaging**: `.dockerignore` ignores root `*.md` files but **must keep** `!app/agents/policies/*.md` and `!app/agents/policies/**/*.md` so policy files are always bundled in Cloud Run images.
 
 ---
 
