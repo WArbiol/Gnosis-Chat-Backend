@@ -20,6 +20,8 @@ def test_policy_markdown_contains_points_2_and_3_only():
     assert "dehumanizing" in content
     assert "exclusionary" in content
     assert "infrasexuality" in content
+    assert "contemporary Gnosis" in content
+    assert "pathologizing" in content
     assert "changing sexual orientation" in content
     assert "---RECAP---" in content
     assert "---SUGESTOES---" in content
