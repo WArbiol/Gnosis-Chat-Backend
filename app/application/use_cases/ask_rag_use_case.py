@@ -106,6 +106,7 @@ class AskRagUseCase:
             "metadata_filters": {},
             "critique_verdict": None,
             "critique_feedback": None,
+            "policy_tags": [],
             "answer": "",
             "citations": [],
             "judge_verdict": None,

@@ -39,6 +39,7 @@ class GraphState(TypedDict, total=False):
     # --- Critique ---
     critique_verdict: Literal["sufficient", "insufficient"]
     critique_feedback: str              # Feedback detalhado de onde a pesquisa falhou
+    policy_tags: list[str]              # Tags de políticas editoriais acionadas sob demanda para o Writer
 
     # --- Writer ---
     answer: str                         # Resposta final redigida
