@@ -1,5 +1,11 @@
 from typing import Literal, Any
 from pydantic import BaseModel, Field
+from app.agents.policies import (
+    PolicyTag,
+    build_critique_policy_catalog,
+    detect_keyword_policy_tags,
+    merge_policy_tags,
+)
 from app.agents.state import GraphState, SessionCounters
 from app.application.interfaces.llm_gateway import LLMGateway
 
@@ -22,6 +28,10 @@ class CritiqueVerdict(BaseModel):
     )
     inferred_page_end: int | None = Field(
         default=None, description="Página final para restringir a busca vetorial à faixa de páginas de interesse."
+    )
+    policy_tags: list[PolicyTag] = Field(
+        default=[],
+        description="Lista de tags de políticas editoriais aplicáveis com base na pergunta do usuário e nos trechos recuperados. Retorne lista vazia [] quando nenhuma política específica se aplicar."
     )
 
 from langchain_core.runnables import RunnableConfig
@@ -48,6 +58,9 @@ async def critique_node(state: GraphState, config: RunnableConfig) -> dict[str, 
     for res in research_results:
         all_chunks.extend(res.get("chunks", []))
 
+    previous_policy_tags = state.get("policy_tags") or []
+    keyword_policy_tags = detect_keyword_policy_tags(query, all_chunks)
+
     # Se não retornou nenhum chunk, marcar como insuficiente respeitando o limite de retries
     if not all_chunks:
         final_verdict = "insufficient"
@@ -59,11 +72,13 @@ async def critique_node(state: GraphState, config: RunnableConfig) -> dict[str, 
         return {
             "critique_verdict": final_verdict,
             "critique_feedback": final_feedback,
+            "policy_tags": merge_policy_tags(previous_policy_tags, keyword_policy_tags),
             "sub_queries": [query],
             "session_counters": counters
         }
 
     # Prompt para a LLM avaliar relevância com sensibilidade e intuição analítica
+    policy_catalog = build_critique_policy_catalog()
     system_instruction = (
         "Você é um Pesquisador Gnóstico Sênior e analista de fontes literárias. Sua função é avaliar com intuição crítica "
         "se as fontes recuperadas (chunks) contêm substância suficiente e fiel para responder à pergunta do usuário.\n\n"
@@ -71,7 +86,8 @@ async def critique_node(state: GraphState, config: RunnableConfig) -> dict[str, 
         "- Se o material recuperado for rico e responder à dúvida de forma completa, defina o veredito como 'sufficient'.\n"
         "- Se faltar algo essencial para responder com profundidade, defina como 'insufficient' e use sua sensibilidade de pesquisador para direcionar a próxima busca. "
         "Sinta-se 100% livre para sugerir novas sub-queries usando a terminologia autêntica dos autores vista nos trechos já lidos (como sinônimos ou termos técnicos exatos das obras), "
-        "ou indicar livros, autores e faixas de páginas específicas se notar que a explicação detalhada continua nas páginas seguintes de um livro."
+        "ou indicar livros, autores e faixas de páginas específicas se notar que a explicação detalhada continua nas páginas seguintes de um livro.\n\n"
+        f"{policy_catalog}"
     )
 
     prompt = (
@@ -96,9 +112,16 @@ async def critique_node(state: GraphState, config: RunnableConfig) -> dict[str, 
         final_verdict = "sufficient"
         final_feedback = "Limite de 2 tentativas extras (3 buscas no total) atingido. Prosseguindo com as fontes recuperadas."
 
+    merged_policy_tags = merge_policy_tags(
+        previous_policy_tags,
+        verdict.policy_tags,
+        keyword_policy_tags,
+    )
+
     res_dict = {
         "critique_verdict": final_verdict,
         "critique_feedback": final_feedback,
+        "policy_tags": merged_policy_tags,
         "session_counters": counters
     }
 

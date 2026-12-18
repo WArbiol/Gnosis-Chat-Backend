@@ -1,4 +1,5 @@
 from typing import Any
+from app.agents.policies import render_active_policies
 from app.agents.state import GraphState
 from app.application.interfaces.llm_gateway import LLMGateway
 from app.schemas.conversation import CitationResponse
@@ -97,6 +98,10 @@ async def writer_node(state: GraphState, config: RunnableConfig) -> dict[str, An
         "5. IMPORTANT: Strictly distinguish reference book titles (bibliographic metadata) from theological concepts, beings, or entities described in the text. Never treat a book title (e.g., 'Pistis Sophia Desvelada', 'O Divino Daimon', 'O Livro Amarelo') as if it were a deity, process, or entity unless the source text explicitly establishes that relationship.\n"
         f"6. SUMMARY & FOLLOW-UPS: At the very end of your response, add a line containing exactly '---RECAP---' followed by 2 to 3 sentences synthesizing the learning journey strictly in {language_directive}. Then add a line containing exactly '---SUGESTOES---' and below it list 2 to 3 short, thought-provoking follow-up questions strictly in {language_directive} (one per line, starting with '- ')."
     )
+
+    active_policies = render_active_policies(state.get("policy_tags"))
+    if active_policies:
+        system_instruction = f"{system_instruction}\n\n{active_policies}"
 
     prompt = (
         f"Reference Sources:\n{context_str}\n"
