@@ -12,4 +12,6 @@ __pycache__
 .env
 .env.example
 *.md
+!app/agents/policies/*.md
+!app/agents/policies/**/*.md
 PLANNING
