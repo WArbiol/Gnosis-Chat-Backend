@@ -23,6 +23,8 @@ def test_policy_markdown_contains_points_2_and_3_only():
     assert "contemporary Gnosis" in content
     assert "pathologizing" in content
     assert "changing sexual orientation" in content
+    assert "respect for all humanity in all orientations" in content
+    assert "without fabricating book citations" in content
     assert "---RECAP---" in content
     assert "---SUGESTOES---" in content
     # Ensure Points 1 and 4 are NOT present
