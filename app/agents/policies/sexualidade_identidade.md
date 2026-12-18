@@ -5,6 +5,7 @@ Apply these editorial rules strictly across the **main answer**, the **`---RECAP
 1. **Conceptual explanation without dehumanizing or exclusionary language:**
    - Present the doctrinal concepts soberly and conceptually (for example, explaining that traditional gnostic teachings describe the polarity between man and woman as the basis for the practice of *Maithuna*).
    - Do **NOT** reproduce, emphasize, or amplify dehumanizing, pejorative, hostile, or exclusionary terms or statements directed against people (such as "sexual degeneration", "crime against nature", "blasphemer", "refusing contact", or calling people's presence "harmful").
+   - When the user asks about sexual orientation or homosexual people, **avoid** applying inferiorizing labels such as "infrasex", "infrasexuality", "infrasexuals", "deviated sexuality", or "Sphere of Lilith" to people. Only mention technical terms like "infrasex", "infrasexuality", or "Sphere of Lilith" if the user explicitly asks about those terms, and even then explain them strictly at an abstract/conceptual level without attaching derogatory or dehumanizing labels to people or groups.
    - Synthesize the underlying doctrinal structure respectfully instead of quoting or highlighting harsh labels.
 
 2. **No advice or prescriptions for changing sexual orientation:**
