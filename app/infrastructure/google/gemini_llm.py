@@ -23,13 +23,16 @@ def is_retryable_error(exception: Exception) -> bool:
 
 
 def is_overload_or_spike(exception: Exception) -> bool:
-    """Identifica especificamente erros de sobrecarga (503), picos de tráfego, limite de cota (429) e timeouts de fila."""
+    """Identifica erros elegíveis para fallback de modelo: sobrecarga (503), cota (429), gateway (502/504), timeout e modelo indisponível/descontinuado (404)."""
     if isinstance(exception, (TimeoutError, asyncio.TimeoutError)):
         return True
     if isinstance(exception, APIError):
-        return exception.code in [429, 502, 503, 504]
+        return exception.code in [404, 429, 502, 503, 504]
     err_str = str(exception).lower()
-    return any(k in err_str for k in ["503", "429", "overloaded", "resource_exhausted", "unavailable", "spikes", "timeout"])
+    return any(
+        k in err_str
+        for k in ["404", "not_found", "no longer available", "503", "429", "overloaded", "resource_exhausted", "unavailable", "spikes", "timeout"]
+    )
 
 
 def is_embedding_retryable(exception: Exception) -> bool:
@@ -274,7 +277,7 @@ class GeminiLLM(LLMGateway):
     )
     async def generate_embeddings(self, text: str) -> list[float]:
         response = await self.client.aio.models.embed_content(
-            model="gemini-embedding-2-preview",
+            model="gemini-embedding-2",
             contents=text
         )
 

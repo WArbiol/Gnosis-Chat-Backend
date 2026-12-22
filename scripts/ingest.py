@@ -69,10 +69,10 @@ async def ingest_chunks(chunk_files: List[Path]):
     vector_store = QdrantVectorStore(client=client, collection_name=COLLECTION_NAME)
     storage_context = StorageContext.from_defaults(vector_store=vector_store)
     
-    # 3. Initialize Embedding Model (gemini-embedding-2-preview)
+    # 3. Initialize Embedding Model (gemini-embedding-2)
     from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
     embed_model = GoogleGenAIEmbedding(
-        model_name="models/gemini-embedding-2-preview",
+        model_name="models/gemini-embedding-2",
         api_key=GOOGLE_API_KEY,
         retries=10,
         retry_min_seconds=5,

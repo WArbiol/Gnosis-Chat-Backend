@@ -359,3 +359,56 @@ async def test_ask_rag_use_case_emits_writer_status_on_writer_reset():
     final_ev = [e for e in emitted if e.get("event") == "final"][0]
     assert final_ev["answer"] == "Resposta limpa"
 
+
+@pytest.mark.asyncio
+async def test_generate_text_fallback_on_404_not_found():
+    """Garante que modelo descontinuado/removido (404 NOT_FOUND) aciona fallback para o próximo da cascata."""
+    llm = GeminiLLM()
+
+    err_404 = APIError(
+        404,
+        {"error": {"status": "NOT_FOUND", "message": "This model is no longer available to new users."}},
+    )
+    resp_mock = MagicMock()
+    resp_mock.text = "Resposta após fallback 404"
+
+    mock_generate = AsyncMock(side_effect=[err_404, resp_mock])
+    llm.client.aio.models.generate_content = mock_generate
+
+    result = await llm.generate_text(prompt="Teste 404", use_premium_model=True)
+
+    assert result == "Resposta após fallback 404"
+    assert mock_generate.call_count == 2
+    assert mock_generate.call_args_list[0].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_generate.call_args_list[1].kwargs["model"] == "gemini-3.7-flash"
+
+
+@pytest.mark.asyncio
+async def test_generate_text_stream_fallback_on_404_not_found():
+    """Garante que streaming faz fallback quando o modelo principal retorna 404 NOT_FOUND."""
+    llm = GeminiLLM()
+
+    err_404 = APIError(
+        404,
+        {"error": {"status": "NOT_FOUND", "message": "Model not found"}},
+    )
+
+    class MockStream:
+        async def __aiter__(self):
+            chunk = MagicMock()
+            chunk.text = "Stream fallback 404"
+            yield chunk
+
+    mock_stream_call = AsyncMock(side_effect=[err_404, MockStream()])
+    llm.client.aio.models.generate_content_stream = mock_stream_call
+
+    collected = []
+    async for chunk in llm.generate_text_stream(prompt="Teste stream 404", use_premium_model=True):
+        collected.append(chunk)
+
+    assert "".join(collected) == "Stream fallback 404"
+    assert mock_stream_call.call_count == 2
+    assert mock_stream_call.call_args_list[0].kwargs["model"] == "gemini-4-hydrogen"
+    assert mock_stream_call.call_args_list[1].kwargs["model"] == "gemini-3.7-flash"
+
+
