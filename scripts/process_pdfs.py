@@ -49,6 +49,127 @@ def clean_text(text: str) -> str:
     """Remove quebras de linha e espaços duplos/excessivos."""
     return re.sub(r'\s+', ' ', text).strip()
 
+def is_noise_text(text: str, category: str) -> bool:
+    t = text.strip()
+    if t.isdigit() or t.count('.') >= 7:
+        return True
+    ignored_strings = {"Instituto Gnosis Brasil", "Samael Aun Weor", "Lakhsmi", "www.gnosisbrasil.com"}
+    if t.startswith('SAMAEL AUN WEOR – EL QUINTO EVANGELIO'):
+        return True
+    if len(t) < 90:
+        if any(s in t for s in ignored_strings):
+            return True
+        if (len(t.split("-")) == 2 or len(t.split("–")) == 2) and category != 'ListItem':
+            return True
+    return False
+
+
+def build_chunks_from_elements(
+    all_elements,
+    pdf_name: str,
+    file_path_str: str = "",
+    max_chars: int = 2000,
+    overlap_chars: int = 400,
+) -> list[dict]:
+    """Build chunks from Unstructured elements (objects or raw YOLOX dicts),
+    recording the true starting page of each chunk rather than the page of the
+    subsequent element that triggered the flush.
+    """
+    pdf_no_ext = Path(pdf_name).stem
+
+    if " - " in pdf_no_ext:
+        parts = pdf_no_ext.rsplit(" - ", 1)
+        book_name_meta = parts[0].strip()
+        author_meta = parts[1].strip()
+    else:
+        book_name_meta = pdf_no_ext.strip()
+        author_meta = "Desconhecido"
+
+    path_lower = (file_path_str or pdf_name).lower()
+    chamber_meta = 2 if "2a_camara" in path_lower or "/2a/" in path_lower else 1
+
+    chunks: list[dict] = []
+    current_chunk_text = ""
+    current_page = 1
+    chunk_start_page: int | None = None
+    last_included_page = 1
+    current_chapter = "Início"
+
+    def save_current_chunk(page: int, chapter: str) -> None:
+        chunk_text_stripped = current_chunk_text.strip()
+        if not chunk_text_stripped or len(chunk_text_stripped) < 50:
+            return
+
+        context_header = (
+            f"[Obra: {book_name_meta} | Autor: {author_meta} | "
+            f"Câmara: {chamber_meta} | Cap: {chapter} | Pág: {page}]\n"
+        )
+        full_text = context_header + chunk_text_stripped
+
+        chunks.append({
+            "text": full_text,
+            "metadata": {
+                "pdf_name": pdf_name,
+                "book_name": book_name_meta,
+                "author": author_meta,
+                "chamber": chamber_meta,
+                "page": page,
+                "chapter": chapter,
+                "char_count": len(full_text),
+            },
+        })
+
+    for element in all_elements:
+        if isinstance(element, dict):
+            el_category = element.get("type") or element.get("category") or ""
+            el_text = element.get("text") or ""
+            el_page = (element.get("metadata") or {}).get("page_number")
+        else:
+            el_category = getattr(element, "category", "")
+            el_text = getattr(element, "text", "") or ""
+            el_page = getattr(getattr(element, "metadata", None), "page_number", None)
+
+        page = el_page or current_page
+        if el_category == "PageBreak":
+            current_page = page
+            continue
+        if el_category in NOISE_CATEGORIES:
+            continue
+        if is_noise_text(el_text, el_category):
+            continue
+
+        if el_category == "Title" and not el_text.strip().endswith((".", "!", '"')):
+            save_current_chunk(chunk_start_page or current_page, current_chapter)
+            current_chunk_text = ""
+            chunk_start_page = None
+            current_chapter = clean_text(el_text)
+            current_page = page
+
+        element_text = clean_text(el_text) + " "
+        if len(current_chunk_text) + len(element_text) > max_chars:
+            save_current_chunk(chunk_start_page or current_page, current_chapter)
+            overlap_text = (
+                current_chunk_text[-overlap_chars:]
+                if len(current_chunk_text) > overlap_chars
+                else current_chunk_text
+            )
+            current_chunk_text = overlap_text + element_text
+            # The new chunk begins with overlap_text (from last_included_page)
+            # followed by element_text (from page).
+            chunk_start_page = last_included_page if overlap_text.strip() else page
+            last_included_page = page
+            current_page = page
+        else:
+            if not current_chunk_text.strip():
+                chunk_start_page = page
+            current_chunk_text += element_text
+            last_included_page = page
+            current_page = page
+
+    save_current_chunk(chunk_start_page or current_page, current_chapter)
+    return chunks
+
+
 def process_pdf(file_path: Path, max_chars=2000, overlap_chars=400):
     pdf_no_ext = file_path.stem
     chunks_output = CHUNKS_DIR / f"{pdf_no_ext}_chunks.json"
@@ -111,79 +232,13 @@ def process_pdf(file_path: Path, max_chars=2000, overlap_chars=400):
     logger.info(f"RAW YOLOX salvo.")
 
     # 2. CHUNKING
-    chunks = []
-    current_chunk_text = ""
-    current_page = 1
-    current_chapter = "Início"
-    
-    # Metadados baseados no nome do arquivo e path
-    if " - " in pdf_no_ext:
-        parts = pdf_no_ext.rsplit(" - ", 1)
-        book_name_meta = parts[0].strip()
-        author_meta = parts[1].strip()
-    else:
-        book_name_meta = pdf_no_ext.strip()
-        author_meta = "Desconhecido"
-    
-    # Identificar câmara pelo path ou nome
-    chamber_meta = 2 if "2a_camara" in str(file_path).lower() or "/2a/" in str(file_path).lower() else 1
-
-    def is_noise_text(text, category):
-        t = text.strip()
-        if t.isdigit() or t.count('.') >= 7: return True
-        ignored_strings = {"Instituto Gnosis Brasil", "Samael Aun Weor", "Lakhsmi", "www.gnosisbrasil.com"}
-        if t.startswith('SAMAEL AUN WEOR – EL QUINTO EVANGELIO'): return True
-        if len(t) < 90:
-            if any(s in t for s in ignored_strings): return True
-            if (len(t.split("-")) == 2 or len(t.split("–")) == 2) and category != 'ListItem': return True
-        return False
-
-    def save_current_chunk(page, chapter):
-        nonlocal current_chunk_text
-        chunk_text_stripped = current_chunk_text.strip()
-        if not chunk_text_stripped or len(chunk_text_stripped) < 50: return
-        
-        context_header = f"[Obra: {book_name_meta} | Autor: {author_meta} | Câmara: {chamber_meta} | Cap: {chapter} | Pág: {page}]\n"
-        full_text = context_header + chunk_text_stripped
-        
-        chunks.append({
-            "text": full_text,
-            "metadata": {
-                "pdf_name": file_path.name,
-                "book_name": book_name_meta,
-                "author": author_meta,
-                "chamber": chamber_meta,
-                "page": page,
-                "chapter": chapter,
-                "char_count": len(full_text)
-            }
-        })
-
-    for element in all_elements:
-        page = getattr(element.metadata, "page_number", None) or current_page
-        if element.category == "PageBreak":
-            current_page = page
-            continue
-        if element.category in NOISE_CATEGORIES: continue
-        if is_noise_text(element.text, element.category): continue
-
-        if element.category == "Title" and not element.text.strip().endswith((".", "!", '"')): 
-            save_current_chunk(page, current_chapter)
-            current_chunk_text = ""
-            current_chapter = clean_text(element.text)
-            current_page = page
-            
-        element_text = clean_text(element.text) + " "
-        if len(current_chunk_text) + len(element_text) > max_chars:
-            save_current_chunk(page, current_chapter)
-            overlap_text = current_chunk_text[-overlap_chars:] if len(current_chunk_text) > overlap_chars else current_chunk_text
-            current_chunk_text = overlap_text + element_text
-            current_page = page 
-        else:
-            current_chunk_text += element_text
-            current_page = page
-
-    save_current_chunk(current_page, current_chapter)
+    chunks = build_chunks_from_elements(
+        all_elements,
+        pdf_name=file_path.name,
+        file_path_str=str(file_path),
+        max_chars=max_chars,
+        overlap_chars=overlap_chars,
+    )
     
     with open(chunks_output, "w", encoding="utf-8") as f:
         json.dump(chunks, f, ensure_ascii=False, indent=2)
