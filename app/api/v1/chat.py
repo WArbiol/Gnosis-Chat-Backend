@@ -100,6 +100,7 @@ async def ask(
         preferred_locale=user.preferred_locale,
         accept_language=request.headers.get("accept-language"),
     )
+    citation_format = request.headers.get("x-citation-format")
 
     async def event_generator():
         try:
@@ -110,6 +111,7 @@ async def ask(
                 user_profile=user,
                 conversation_id=str(payload.conversation_id) if payload.conversation_id else None,
                 locale=locale,
+                citation_format=citation_format,
             ):
                 event_name = event.get("event", "message")
                 yield f"event: {event_name}\ndata: {json.dumps(event)}\n\n"
@@ -157,6 +159,7 @@ async def clarify(
         preferred_locale=user.preferred_locale,
         accept_language=http_request.headers.get("accept-language"),
     )
+    citation_format = http_request.headers.get("x-citation-format")
 
     async def event_generator():
         try:
@@ -165,6 +168,7 @@ async def clarify(
                 user_response=request.user_response,
                 user_id=user.id,
                 locale=locale,
+                citation_format=citation_format,
             ):
                 event_name = event.get("event", "message")
                 yield f"event: {event_name}\ndata: {json.dumps(event)}\n\n"

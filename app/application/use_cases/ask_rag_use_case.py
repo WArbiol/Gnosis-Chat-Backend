@@ -10,6 +10,7 @@ from app.application.interfaces.vector_store_gateway import VectorStoreGateway
 from app.application.interfaces.reranker_gateway import RerankerGateway
 from app.application.interfaces.database_gateway import DatabaseGateway
 from app.agents.graph import compiled_graph
+from app.agents.nodes.writer import strip_inline_citations
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ class AskRagUseCase:
         user_profile: UserProfile,
         conversation_id: str | None = None,
         locale: SupportedLocale | None = None,
+        citation_format: str | None = None,
     ) -> AsyncGenerator[dict[str, Any], None]:
         """Executa o RAG agêntico em streaming, emitindo eventos parciais e persistindo dados."""
         effective_locale = locale or resolve_locale(
@@ -83,6 +85,17 @@ class AskRagUseCase:
         if recent_messages and recent_messages[-1].get("role") == "user" and recent_messages[-1].get("content") == query:
             recent_messages = recent_messages[:-1]
 
+        # Strip prior turn [[cite:N]] markers so stale source indices never confuse Turn 2+ Writer/Orchestrator
+        sanitized_history = [
+            {
+                **msg,
+                "content": strip_inline_citations(msg.get("content", ""))
+                if msg.get("role") == "assistant"
+                else msg.get("content", ""),
+            }
+            for msg in recent_messages
+        ]
+
         user_state = user_profile.model_dump() if user_profile else {}
         user_state["preferred_locale"] = effective_locale
 
@@ -90,7 +103,8 @@ class AskRagUseCase:
             "query": query,
             "user": user_state,
             "ui_filters": ui_filters.model_dump() if ui_filters else {},
-            "conversation_history": recent_messages,
+            "conversation_history": sanitized_history,
+            "citation_format": citation_format,
             "session_counters": {
                 "researcher_calls": 0,
                 "critique_loops": 0,
@@ -204,10 +218,17 @@ class AskRagUseCase:
                     )
 
                 clean_answer = answer.replace("PAUSE_HIL: ", "") if is_hil else answer
+                serialized_citations = []
+                for idx, cit in enumerate(citations):
+                    cit_dict = dict(cit) if isinstance(cit, dict) else cit.model_dump()
+                    if "pdf_name" not in cit_dict and "book_name" in cit_dict:
+                        cit_dict["pdf_name"] = cit_dict["book_name"]
+                    cit_dict.setdefault("sort_order", idx)
+                    serialized_citations.append(cit_dict)
                 final_payload = {
                     "event": "final",
                     "answer": clean_answer,
-                    "citations": [cit if isinstance(cit, dict) else cit.model_dump() for cit in citations],
+                    "citations": serialized_citations,
                     "recap": recap,
                     "suggested_followups": suggested_followups,
                     "conversation_id": conversation_id,
@@ -292,6 +313,14 @@ class AskRagUseCase:
                             "agent": current_node,
                             "message": STATUS_MESSAGES[current_node]
                         }
+
+                    elif event_type == "on_custom_event" and event.get("name") == "writer_sources":
+                        sources = event.get("data", {}).get("citations") or []
+                        if sources:
+                            yield {
+                                "event": "sources",
+                                "citations": sources,
+                            }
 
                     elif event_type == "on_custom_event" and event.get("name") == "writer_reset":
                         tokens_emitted = 0

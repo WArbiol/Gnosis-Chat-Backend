@@ -96,7 +96,10 @@ class ConversationService:
         messages = []
         for m in msgs_result:
             m["content"] = decrypt_message(m.get("content", ""), user_id)
-            m["citations"] = m.get("citations", [])
+            m["citations"] = sorted(
+                m.get("citations") or [],
+                key=lambda c: c.get("sort_order", 0),
+            )
             m["suggested_followups"] = m.get("suggested_followups") or []
             messages.append(MessageResponse(**m))
             
@@ -179,6 +182,10 @@ class ConversationService:
         
         for m in result:
             m["content"] = decrypt_message(m.get("content", ""), user_id)
+            m["citations"] = sorted(
+                m.get("citations") or [],
+                key=lambda c: c.get("sort_order", 0),
+            )
             
         messages = [MessageResponse(**m) for m in result]
         

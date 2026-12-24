@@ -30,6 +30,7 @@ class ClarifyUseCase:
         user_response: str,
         user_id: str,
         locale: SupportedLocale = "pt",
+        citation_format: str | None = None,
     ) -> AsyncGenerator[dict[str, Any], None]:
         """Atualiza o estado do checkpoint e retoma a execução do grafo em tempo real."""
         
@@ -54,7 +55,8 @@ class ClarifyUseCase:
 
         # 3. Executar o grafo no mesmo thread com o input da clarificação
         initial_state = {
-            "user_clarification": user_response
+            "user_clarification": user_response,
+            "citation_format": citation_format,
         }
 
         final_state = {}
@@ -88,7 +90,30 @@ class ClarifyUseCase:
                         "message": msg
                     }
 
-                # Streaming de tokens
+                elif event_type == "on_custom_event" and event.get("name") == "writer_sources":
+                    sources = event.get("data", {}).get("citations") or []
+                    if sources:
+                        yield {
+                            "event": "sources",
+                            "citations": sources,
+                        }
+
+                elif event_type == "on_custom_event" and event.get("name") == "writer_reset":
+                    yield {
+                        "event": "status",
+                        "agent": "writer",
+                        "message": "Redigindo resposta final esclarecida...",
+                    }
+
+                elif event_type == "on_custom_event" and event.get("name") == "writer_token":
+                    text = event.get("data", {}).get("text")
+                    if text:
+                        yield {
+                            "event": "token",
+                            "text": text,
+                        }
+
+                # Streaming de tokens (fallback legado)
                 elif event_type == "on_chat_model_stream" and node_name == "writer":
                     chunk = event.get("data", {}).get("chunk")
                     text = ""
@@ -114,9 +139,13 @@ class ClarifyUseCase:
             citations = final_state.get("citations") or []
             recap = final_state.get("recap", "")
             next_step = final_state.get("next_step")
+            chamber_warning = final_state.get("chamber_warning")
+            if chamber_warning and answer:
+                answer = f"{answer}\n\n{chamber_warning}"
 
             is_hil = next_step == "ask_user" or answer.startswith("PAUSE_HIL:")
-            
+            suggested_followups = final_state.get("suggested_followups") or []
+
             if not is_hil:
                 # Salvar mensagem com o resumo (recap) formatado em blockquote
                 db_content = answer
@@ -127,13 +156,14 @@ class ClarifyUseCase:
                     role="assistant",
                     content=db_content,
                     route=final_state.get("next_step", "RAG_CLARIFIED"),
-                    token_count=len(db_content.split())
+                    token_count=len(db_content.split()),
+                    suggested_followups=suggested_followups,
                 )
-                
+
                 # Salvar citações
                 if citations:
                     await self.database.save_citations(msg_id, citations)
-                
+
                 # Incrementar cotas
                 await self.database.increment_user_question_count(user_id)
             else:
@@ -145,14 +175,19 @@ class ClarifyUseCase:
                     route="ASK_USER"
                 )
 
-            suggested_followups = final_state.get("suggested_followups") or []
-
             # Emitir resultado final (removendo prefixo interno PAUSE_HIL se houver)
             clean_answer = answer.replace("PAUSE_HIL: ", "") if is_hil else answer
+            serialized_citations = []
+            for idx, cit in enumerate(citations):
+                cit_dict = dict(cit) if isinstance(cit, dict) else cit.model_dump()
+                if "pdf_name" not in cit_dict and "book_name" in cit_dict:
+                    cit_dict["pdf_name"] = cit_dict["book_name"]
+                cit_dict.setdefault("sort_order", idx)
+                serialized_citations.append(cit_dict)
             yield {
                 "event": "final",
                 "answer": clean_answer,
-                "citations": [cit.model_dump() for cit in citations],
+                "citations": serialized_citations,
                 "recap": recap,
                 "suggested_followups": suggested_followups,
                 "conversation_id": conversation_id,

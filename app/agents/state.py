@@ -24,6 +24,7 @@ class GraphState(TypedDict, total=False):
     user: dict | UserProfile                   # Objeto do perfil do usuário autenticado (ou dict serializado)
     ui_filters: dict | UIFilters               # Filtros explícitos vindos do Flutter (ou dict serializado)
     conversation_history: list[dict[str, Any]]  # Histórico recente da conversa (sliding window)
+    citation_format: str | None         # Formato de citações negociado com o cliente (ex: 'inline-v1')
 
     # --- Orchestrator ---
     sub_queries: list[str]              # Queries decompostas para pesquisar
